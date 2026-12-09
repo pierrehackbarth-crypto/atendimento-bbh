@@ -99,8 +99,13 @@
   }
 
   async function buildDocx(blocks, timbradoUrl) {
-    const buf = await (await fetch(timbradoUrl, { credentials: "same-origin" })).arrayBuffer();
-    const z = await JSZip.loadAsync(buf);
+    const r = await fetch(timbradoUrl, { credentials: "same-origin" });
+    let z;
+    if (/\.json$/.test(timbradoUrl)) {
+      // demonstração: o papel timbrado vem em partes ({caminho: texto} ou {caminho: {b64}}), pois lá não se serve .docx
+      const partes = await r.json(); z = new JSZip();
+      for (const [k, v] of Object.entries(partes)) z.file(k, typeof v === "string" ? v : v.b64, typeof v === "string" ? {} : { base64: true });
+    } else z = await JSZip.loadAsync(await r.arrayBuffer());
     const docXml = await z.file("word/document.xml").async("string");
     const a = docXml.indexOf("<w:body>") + "<w:body>".length, e = docXml.indexOf("<w:sectPr");
     const body = blocks.map(blockXml).join("");

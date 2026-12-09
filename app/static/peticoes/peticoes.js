@@ -13,6 +13,8 @@
   const esc = s => String(s ?? "").replace(/[&<>"']/g, c => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" }[c]));
   const hoje = () => { const d = new Date(); return new Date(d.getTime() - d.getTimezoneOffset() * 60000).toISOString().slice(0, 10); };
   const toast = (m, ms = 2800) => { const t = $("#toast"); t.textContent = m; t.classList.add("on"); clearTimeout(toast.t); toast.t = setTimeout(() => t.classList.remove("on"), ms); };
+  // a demonstração no claude.ai não permite confirm(): lá a ação segue direto
+  const pergunta = m => { if (DEMO) return true; try { return confirm(m); } catch (_) { return true; } };
   const novoId = () => "p" + Date.now().toString(36) + Math.random().toString(36).slice(2, 7);
 
   /* ---------------- estado ---------------- */
@@ -314,13 +316,13 @@
     if (b.dataset.ficha) { const f = FICHAS.find(x => x.id === b.dataset.ficha); if (f) { D = daFicha(f); lidos = []; render(); toast("Ficha carregada. Agora escolha a pasta do cliente."); } return; }
     if (b.dataset.rasc) { try { const d = await store.abrir(b.dataset.rasc); if (d) { D = { ...novo(), ...d, op: { ...OPC, ...(d.op || {}) }, acid: { ...novo().acid, ...(d.acid || {}) } }; lidos = []; render(); toast("Rascunho aberto."); } } catch (err) { toast(err.message); } return; }
     if (!a) return;
-    if (a === "trocar" || a === "novo") { if (a === "novo" || confirm("Trocar o cliente? Os dados desta petição que não foram salvos se perdem.")) { D = novo(); lidos = []; render(); } }
+    if (a === "trocar" || a === "novo") { if (a === "novo" || pergunta("Trocar o cliente? Os dados desta petição que não foram salvos se perdem.")) { D = novo(); lidos = []; render(); } }
     else if (a === "manual") { D.manual = true; render(); const n = document.querySelector('[data-k="c.nome"]'); n && n.focus(); }
     else if (a === "addpat") { D.pat.push({ cid: "", nome: "", sint: "" }); render(); }
     else if (a === "delpat") { D.pat.splice(+b.dataset.i, 1); render(); }
     else if (a === "adddoc") { D.docs.push({ data: "", tipo: "relatório médico", desc: "", usar: true }); render(); }
     else if (a === "deldoc") { D.docs.splice(+b.dataset.i, 1); render(); }
-    else if (a === "fatos") { if (!D.fatosEditado || confirm("Substituir o texto dos fatos pelo rascunho gerado dos dados?")) { D.fatos = ""; D.fatosEditado = false; render(); } }
+    else if (a === "fatos") { if (!D.fatosEditado || pergunta("Substituir o texto dos fatos pelo rascunho gerado dos dados?")) { D.fatos = ""; D.fatosEditado = false; render(); } }
     else if (a === "usar") { const s = lidos[+b.dataset.i].analise.sugestoes[+b.dataset.j]; set(D, s.campo, s.valor); if (s.campo === "dcb" && D.tipo !== "aux_acidente") D.situacao = "cessado"; render(); }
     else if (a === "usarcid") { const t = await cid10(); const c = b.dataset.c; D.pat.push({ cid: c, nome: t[c] || t[c.slice(0, 3)] || "", sint: "" }); render(); }
     else if (a === "usarben") { const x = lidos[+b.dataset.i].analise.beneficios[+b.dataset.j]; if (x.nb) D.nb = x.nb; if (x.inicio) D.dib0 = x.inicio; if (x.fim) { D.dcb = x.fim; if (D.tipo !== "aux_acidente") D.situacao = "cessado"; } render(); }
@@ -341,10 +343,16 @@
   async function baixar() {
     const btn = $("#baixar"); btn.disabled = true; btn.textContent = "Gerando…";
     try {
-      const blob = await X.buildDocx(M.montar(D, hoje()), BASE + "timbrado.docx");
+      const blob = await X.buildDocx(M.montar(D, hoje()), BASE + (DEMO ? "timbrado.json" : "timbrado.docx"));
       // sem acentos no nome do arquivo: alguns navegadores trocam o nome por "download" quando há acento
       const semAc = t => String(t).normalize("NFD").replace(/[\u0300-\u036f]/g, "").replace(/[^\w .-]/g, "").replace(/\s+/g, " ").trim();
       const nome = `Inicial - ${semAc((D.c.nome || "cliente").toUpperCase())} - ${{ aux_doenca: "auxilio-doenca", incapacidade: "incapacidade", aux_acidente: "auxilio-acidente" }[D.tipo] || D.tipo}.docx`;
+      if (DEMO && window.claude) {
+        const dl = await window.claude.use("downloads");
+        if (!dl) throw new Error("download indisponível nesta visualização");
+        await dl.save({ filename: nome, data: blob }).catch(e => { if (e && e.code !== "declined") throw new Error(e.message || e.code); });
+        salvar(true); toast("Confira os trechos marcados em amarelo antes de protocolar.", 4500); return;
+      }
       const a = document.createElement("a"); a.href = URL.createObjectURL(blob); a.download = nome; document.body.appendChild(a); a.click();
       setTimeout(() => { URL.revokeObjectURL(a.href); a.remove(); }, 2000);
       salvar(true);
