@@ -105,7 +105,7 @@
     const a = docXml.indexOf("<w:body>") + "<w:body>".length, e = docXml.indexOf("<w:sectPr");
     const body = blocks.map(blockXml).join("");
     z.file("word/document.xml", docXml.slice(0, a) + body + docXml.slice(e));
-    return z.generateAsync({ type: "blob", mimeType: "application/vnd.openxmlformats-officedocument.wordprocessingml.document" });
+    return z.generateAsync({ type: "blob", compression: "DEFLATE", compressionOptions: { level: 6 }, mimeType: "application/vnd.openxmlformats-officedocument.wordprocessingml.document" });
   }
 
   /* ---------- prévia ---------- */
