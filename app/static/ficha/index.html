@@ -234,7 +234,8 @@ const ASSUNTOS=[
  {k:"acid",l:"Auxílio-acidente",s:"Sequela que reduz a capacidade"},
  {k:"pensao",l:"Pensão por morte",s:"Dependentes do segurado falecido"},
  {k:"bpc",l:"Benefício assistencial (BPC/LOAS)",s:"Pessoa com deficiência ou idosa"},
- {k:"reclusao",l:"Auxílio-reclusão",s:"Dependentes do segurado recluso"}
+ {k:"reclusao",l:"Auxílio-reclusão",s:"Dependentes do segurado recluso"},
+ {k:"m_alvara",l:"Alvará judicial",s:"Levantamento de saldo / 13º de benefício de falecido (modelo próprio)"}
 ];
 /* ATC comum e ATC da pessoa com deficiência: dois quadros, mesmo pedido "atc" com a modalidade em atc_mod */
 const MOD_PCD="ATC da pessoa com deficiência (LC 142/2013)",MOD_AMBOS="ATC comum ou da pessoa com deficiência (a mais vantajosa)";
@@ -249,20 +250,20 @@ function incEstado(){if(!cur||!cur.assuntos.includes("incap"))return{c:false,p:f
  if(!m||m===INC_AMBOS)return{c:true,p:true};return/^(Auxílio|Restabelecimento)/.test(m)?{c:false,p:true}:{c:true,p:false}}
 function setInc(c,p){const i=cur.assuntos.indexOf("incap");if(!c&&!p){if(i>=0)cur.assuntos.splice(i,1);return}if(i<0)cur.assuntos.push("incap");
  const m=cur.d.inc_pedido||"";cur.d.inc_pedido=c&&p?INC_AMBOS:p?(/^(Auxílio|Restabelecimento)/.test(m)?m:"Auxílio-doença (incapacidade temporária)"):(/^(Aposentadoria|Conversão)/.test(m)?m:"Aposentadoria por invalidez (incapacidade permanente)")}
-const AS_SHORT={atc:"ATC",especial:"Especial",idade:"Idade",incap:"Incapacidade",acid:"Aux.-acidente",pensao:"Pensão",bpc:"BPC/LOAS",reclusao:"Aux.-reclusão"};
+const AS_SHORT={m_alvara:"Alvará",m_interdicao:"Interdição",m_tese_sm:"Tese SM",m_irpf:"Isenção IRPF",atc:"ATC",especial:"Especial",idade:"Idade",incap:"Incapacidade",acid:"Aux.-acidente",pensao:"Pensão",bpc:"BPC/LOAS",reclusao:"Aux.-reclusão"};
 
 /* ---------- escritório (dados do modelo) ---------- */
 const KIT_DOCS=[{k:"ficha",l:"Ficha de atendimento",a:"PTC"},{k:"entrevista",l:"Entrevista – ação trabalhista",a:"T"},{k:"contrato",l:"Contrato de honorários",a:"PTC"},{k:"procuracao",l:"Procuração judicial (+ honorários)",a:"PTC"},{k:"hipo",l:"Declaração de hipossuficiência",a:"PTC"},{k:"resid",l:"Declaração de residência",a:"PTC"},{k:"procInss",l:"Procuração INSS",a:"P"},{k:"termo",l:"Termo de ciência e responsabilidade",a:"P"},{k:"procSeg",l:"Procuração para a seguradora",a:"C"},{k:"reqSeg",l:"Requerimento de cópia da apólice",a:"C"}];
 const kitDaArea=()=>{const m=MOD();return m?KIT_DOCS.filter(x=>m.docs.includes(x.k)):KIT_DOCS.filter(x=>x.a.includes(AREA()[0]))};
 /* ---------- modelos de ficha do escritório (kits próprios por tipo de ação; enviados pelo Dr. Pierre em 08/12/2026) ---------- */
 const MODELOS=[
- {k:"alvara",l:"Alvará judicial",area:"Previdenciário",docs:["ficha","contrato","procuracao","hipo","resid","procInss"]},
- {k:"interdicao",l:"Interdição / curatela",area:"Cível",docs:["ficha","contrato","procuracao","resid"]},
- {k:"tese_sm",l:"Tese salário-maternidade",area:"Cível",docs:["ficha","contrato","procuracao","hipo","resid"]},
- {k:"irpf",l:"Isenção de IRPF e verbas acumuladas",area:"Cível",docs:["ficha","contrato","procuracao","resid"]}
+ {k:"alvara",as:"m_alvara",rel:"alv_relato",l:"Alvará judicial",s:"Levantamento de saldo / 13º de benefício de falecido",area:"Previdenciário",docs:["ficha","contrato","procuracao","hipo","resid","procInss"]},
+ {k:"interdicao",as:"m_interdicao",rel:"int_relato",l:"Interdição / curatela",s:"Ação de interdição – honorários fixos",area:"Cível",docs:["ficha","contrato","procuracao","resid"]},
+ {k:"tese_sm",as:"m_tese_sm",rel:"sm_relato",l:"Tese salário-maternidade",s:"Repetição de indébito contra a União",area:"Cível",docs:["ficha","contrato","procuracao","hipo","resid"]},
+ {k:"irpf",as:"m_irpf",rel:"irpf_relato",l:"Isenção de IRPF e verbas acumuladas",s:"Moléstia grave – repetição de indébito contra a União",area:"Cível",docs:["ficha","contrato","procuracao","resid"]}
 ];
-const MOD_PADRAO="Padrão da área";
-const MOD=()=>{if(!cur||!cur.d)return null;const v=cur.d.modelo;return MODELOS.find(m=>m.l===v&&m.area===AREA())||null};
+/* um destes assuntos marcado troca a ficha, o contrato e a procuração pelo texto do modelo do escritório */
+const MOD=()=>{if(!cur||!cur.assuntos)return null;return MODELOS.find(m=>cur.assuntos.includes(m.as)&&m.area===AREA())||null};
 const ADVS={"Jorge Buss":"Dr. JORGE BUSS","Salésio Buss":"Dr. SALÉSIO BUSS","Pierre Hackbarth":"Dr. PIERRE HACKBARTH","Otávio José Buss":"Dr. OTÁVIO JOSÉ BUSS"};
 const OFFICE={
  nome:"BUSS & HACKBARTH ADVOGADOS ASSOCIADOS",
@@ -276,20 +277,24 @@ OFFICE.outorgadosSeg=OFFICE.outorgadosInss.replace(" HELENA MARIA GRAF KRIEGER, 
 
 /* ---------- schema ---------- */
 const SECTIONS=[
- {id:"area",t:"Área do direito",f:[{k:"area",l:"Área do atendimento",t:"seg",o:["Previdenciário","Trabalhista","Cível"],def:"Previdenciário",w:"full"},
-  {k:"modelo",l:"Modelo de ficha",t:"seg",area:"!Trabalhista",o:[MOD_PADRAO,...MODELOS.map(m=>m.l)],oFn:()=>[MOD_PADRAO,...MODELOS.filter(m=>m.area===AREA()).map(m=>m.l)],def:MOD_PADRAO,w:"full",note:"Os modelos próprios trocam a ficha, o contrato e a procuração pelo texto do modelo do escritório"}]},
- {id:"modelo",t:"Dados do modelo",f:[
-  {k:"alv_falecido",l:"Nome do(a) falecido(a)",w:"w4",show:["modelo","Alvará judicial"]},
-  {k:"alv_parentesco",l:"O(a) falecido(a) era do cliente",t:"select",o:["mãe","pai","cônjuge","companheiro(a)","filho(a)","irmão(ã)","avó","avô"],show:["modelo","Alvará judicial"]},
-  {k:"alv_objeto",l:"Valores a levantar",w:"full",ph:"saldo do pagamento e 13º salário da aposentadoria e pensão",show:["modelo","Alvará judicial"]},
-  {k:"int_nome",l:"Nome do requerido / interditando",w:"w4",show:["modelo","Interdição / curatela"]},
-  {k:"int_vinculo",l:"O cliente (requerente) é do interditando",t:"select",o:["cônjuge","filho(a)","pai/mãe","irmão(ã)","neto(a)","outro parente"],show:["modelo","Interdição / curatela"]},
-  {k:"int_endereco",l:"Endereço do interditando",w:"full",ph:"Em branco = mesmo endereço do cliente",show:["modelo","Interdição / curatela"]},
-  {k:"int_valor",l:"Honorários fixos (R$)",t:"number",mono:1,def:"2500",show:["modelo","Interdição / curatela"]},
-  {k:"int_pagto",l:"Forma de pagamento",w:"w4",def:"a ser pago no ato da contratação",show:["modelo","Interdição / curatela"]},
-  {k:"irpf_tipo",l:"Pedido",t:"select",o:["Isenção do IR mensal","Isenção do IR mensal e restituição das verbas acumuladas","Restituição do IR sobre verbas acumuladas"],def:"Isenção do IR mensal",w:"w4",show:["modelo","Isenção de IRPF e verbas acumuladas"]},
-  {k:"mod_relato",l:"Relato (sai na ficha)",t:"textarea",w:"full",ph:"Interdição: quadro de saúde do interditando e por que precisa ser representado. Isenção de IRPF: moléstia grave do laudo. Salário-maternidade: período do benefício.",show:["modelo",MODELOS.map(m=>m.l)]}
- ]},
+ {id:"area",t:"Área do direito",f:[{k:"area",l:"Área do atendimento",t:"seg",o:["Previdenciário","Trabalhista","Cível"],def:"Previdenciário",w:"full"}]},
+ {id:"m_alvara",t:"Alvará judicial",spec:"m_alvara",f:[
+  {k:"alv_falecido",l:"Nome do(a) falecido(a)",w:"w4"},
+  {k:"alv_parentesco",l:"O(a) falecido(a) era do cliente",t:"select",o:["mãe","pai","cônjuge","companheiro(a)","filho(a)","irmão(ã)","avó","avô"]},
+  {k:"alv_objeto",l:"Valores a levantar",w:"full",ph:"saldo do pagamento e 13º salário da aposentadoria e pensão"},
+  {k:"alv_relato",l:"Relato (sai na ficha)",t:"textarea",w:"full"}]},
+ {id:"m_interdicao",t:"Interdição / curatela",spec:"m_interdicao",f:[
+  {k:"int_nome",l:"Nome do requerido / interditando",w:"w4"},
+  {k:"int_vinculo",l:"O cliente (requerente) é do interditando",t:"select",o:["cônjuge","filho(a)","pai/mãe","irmão(ã)","neto(a)","outro parente"]},
+  {k:"int_endereco",l:"Endereço do interditando",w:"full",ph:"Em branco = mesmo endereço do cliente"},
+  {k:"int_valor",l:"Honorários fixos (R$)",t:"number",mono:1,def:"2500"},
+  {k:"int_pagto",l:"Forma de pagamento",w:"w4",def:"a ser pago no ato da contratação"},
+  {k:"int_relato",l:"Relato: quadro de saúde do interditando e por que precisa ser representado (sai na ficha)",t:"textarea",w:"full"}]},
+ {id:"m_tese_sm",t:"Tese salário-maternidade",spec:"m_tese_sm",f:[
+  {k:"sm_relato",l:"Relato (sai na ficha)",t:"textarea",w:"full",ph:"Ex.: recebe salário-maternidade pelo INSS até dd/mm/aaaa"}]},
+ {id:"m_irpf",t:"Isenção de IRPF e verbas acumuladas",spec:"m_irpf",f:[
+  {k:"irpf_tipo",l:"Pedido",t:"select",o:["Isenção do IR mensal","Isenção do IR mensal e restituição das verbas acumuladas","Restituição do IR sobre verbas acumuladas"],def:"Isenção do IR mensal",w:"w4"},
+  {k:"irpf_relato",l:"Moléstia grave / doença do laudo (sai na ficha)",t:"textarea",w:"full"}]},
  {id:"cad",drop:"pessoal",t:"Cadastro do cliente",f:[
   {calc:"ler_pessoal"},
   {k:"nome",l:"Nome completo",w:"w4",note:"Digite 3 letras para buscar na base de clientes"},
@@ -555,7 +560,10 @@ const ASS_C=[
  {k:"c_contratos",l:"Contratos / cobrança",s:"Descumprimento de contrato, cobrança, execução"},
  {k:"c_familia",l:"Família",s:"Divórcio, alimentos, guarda, união estável"},
  {k:"c_sucessoes",l:"Sucessões / inventário",s:"Inventário, partilha, testamento"},
- {k:"c_imob",l:"Imobiliário",s:"Usucapião, locação, compra e venda, regularização"}
+ {k:"c_imob",l:"Imobiliário",s:"Usucapião, locação, compra e venda, regularização"},
+ {k:"m_interdicao",l:"Interdição / curatela",s:"Ação de interdição (modelo próprio)"},
+ {k:"m_tese_sm",l:"Tese salário-maternidade",s:"Repetição de indébito contra a União (modelo próprio)"},
+ {k:"m_irpf",l:"Isenção de IRPF e verbas acumuladas",s:"Moléstia grave – repetição de indébito (modelo próprio)"}
 ].map(a=>Object.assign(a,{area:"Cível"}));
 ASSUNTOS.forEach(a=>a.area="Previdenciário");
 const ASSUNTOS_ALL=[...ASSUNTOS,...ASS_T,...ASS_C];
@@ -812,7 +820,7 @@ function alvTexto(){const d=cur.d,p=d.alv_parentesco||"";
 function sigContrato(){return`<table class="sig" style="width:100%;margin-top:36pt;border-collapse:collapse"><tr><td style="width:50%;text-align:center;vertical-align:top;border:none">____________________________<br><b>CONTRATANTE</b><br>${sigNome()}</td><td style="width:50%;text-align:center;vertical-align:top;border:none">____________________________<br><b>CONTRATADOS</b><br></td></tr></table>`}
 function pageFichaModelo(){const d=cur.d,m=MOD();let h=`<h1>FICHA DE ATENDIMENTO</h1>`;
  h+=`<p>${qual({fone:true})};</p>`;
- const rel=(d.mod_relato||"").trim(),R=rel?esc(rel).replace(/\n/g,"<br>"):"";
+ const rel=(d[m.rel]||"").trim(),R=rel?esc(rel).replace(/\n/g,"<br>"):"";
  if(m.k==="tese_sm"){h+=`<p>Requer que o escritório Buss &amp; Hackbarth Advogados Associados ingresse com <b>TESE SALÁRIO-MATERNIDADE</b>.</p>`;if(R)h+=`<p><b>Relato:</b> ${R}</p>`}
  else if(m.k==="irpf"){h+=`<p>Requer que o escritório Buss &amp; Hackbarth Advogados Associados ingresse com Ação de Repetição de Indébito em face de: <b>UNIÃO (FAZENDA NACIONAL)</b>.</p><p><b>${esc((d.irpf_tipo||"Isenção do IR mensal").toUpperCase())}</b></p>`;h+=R?`<p>${R}</p>`:`<p>A parte requerente possui ${PH("MOLÉSTIA GRAVE / DOENÇA DO LAUDO")}.</p>`}
  else if(m.k==="interdicao"){h+=`<p>Requer que o escritório ${esc(OFFICE.curto)} ingresse com <b>AÇÃO DE INTERDIÇÃO</b>.</p>`;
@@ -914,6 +922,8 @@ function pageProcSeg(){const d=cur.d;const sg=(d.sg_seguradora||"").trim();
 function pageReqSeg(){const d=cur.d;const sg=(d.sg_seguradora||"").trim();const tipo=(d.sg_tipo||"Vida").toLowerCase();
  return`<p>À<br><b>${sg?esc(sg.toUpperCase()):PH("SEGURADORA / INSTITUIÇÃO")}</b></p><p style="text-align:right">Recebido em: ___ / ___ / ______<br>Por: ______________________</p><p style="margin-top:18pt">Eu, ${qual({eu:true,fone:true})}, venho mui respeitosamente à presença de V. Sa. requerer cópia da Apólice de Seguro de ${esc(tipo)}${d.sg_apolice?` nº ${esc(d.sg_apolice)}`:""}.</p><p>Ainda, não possuindo referidos documentos ou negando-se a fornecê-los, favor justificar seus motivos por meio de DECLARAÇÃO, com carimbo e assinatura do responsável.</p><p>Espera deferimento.</p><p>${localData(true)}</p><p class="c" style="text-align:center;margin-top:36pt">___________________________<br><b>REQUERENTE</b><br>${nomeUp()}</p>`}
 SECTIONS.splice(SECTIONS.findIndex(s=>s.id==="obs"),0,...SECTIONS_AREA);
+/* seções dos modelos próprios logo depois de "Assuntos / pedidos" */
+{const ms=SECTIONS.filter(x=>/^m_/.test(x.id));ms.forEach(x=>SECTIONS.splice(SECTIONS.indexOf(x),1));SECTIONS.splice(SECTIONS.findIndex(x=>x.id==="assuntos")+1,0,...ms)}
 const FIELD={};SECTIONS.forEach(s=>(s.f||[]).forEach(f=>{if(f.k)FIELD[f.k]=f}));
 
 
@@ -1026,7 +1036,7 @@ function fieldHTML(f){
 /* Tempo rural e tempo especial só aparecem quando há aposentadoria (ATC, especial ou idade) marcada ou nenhum pedido marcado */
 const TEMPO_PEDIDOS=["atc","especial","idade"];
 function semTempo(){const A=(cur&&cur.assuntos||[]).filter(k=>areaDoAssunto(k)==="Previdenciário");return A.length>0&&!A.some(k=>TEMPO_PEDIDOS.includes(k))}
-function secVisible(s){if(s.id==="modelo"&&!MOD())return false;if((s.id==="rural"||s.id==="tesp"||s.id==="simul")&&semTempo())return false;if(s.area&&!(s.area===AREA()||(s.area[0]==="!"&&s.area.slice(1)!==AREA())))return false;return !s.spec||(cur.assuntos.includes(s.spec)&&areaDoAssunto(s.spec)===AREA())}
+function secVisible(s){if((s.id==="rural"||s.id==="tesp"||s.id==="simul")&&semTempo())return false;if(s.area&&!(s.area===AREA()||(s.area[0]==="!"&&s.area.slice(1)!==AREA())))return false;return !s.spec||(cur.assuntos.includes(s.spec)&&areaDoAssunto(s.spec)===AREA())}
 function renderEditor(){
  const A=$("#editorArea");
  if(!cur){A.innerHTML=$("#welcomeTpl")?"":A.innerHTML;return}
@@ -1433,7 +1443,8 @@ function pedidoAuto(){const d=cur.d,ar=AREA(),A=cur.assuntos.filter(k=>areaDoAss
   case"acid":return"AUXÍLIO-ACIDENTE";
   case"pensao":return"PENSÃO POR MORTE";
   case"bpc":return(d.bpc_mod||"").includes("idosa")?"BENEFÍCIO ASSISTENCIAL À PESSOA IDOSA (BPC/LOAS)":(d.bpc_mod||"").includes("deficiência")?"BENEFÍCIO ASSISTENCIAL À PESSOA COM DEFICIÊNCIA (BPC/LOAS)":"BENEFÍCIO ASSISTENCIAL (BPC/LOAS)";
-  case"reclusao":return"AUXÍLIO-RECLUSÃO"}});
+  case"reclusao":return"AUXÍLIO-RECLUSÃO";
+  case"m_alvara":return"ALVARÁ JUDICIAL"}}).filter(Boolean);
  const t=(d.tipoPedido||"Concessão").toUpperCase().replace("CONCESSÃO OU REVISÃO","CONCESSÃO E REVISÃO");
  return t+" DE "+nomes.join(" E/OU ");}
 function pedidoFinal(){return(cur.d.pedidoTexto||"").trim()||pedidoAuto()}
