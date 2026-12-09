@@ -20,6 +20,8 @@
   const FONT = '<w:rFonts w:ascii="Bookman Old Style" w:hAnsi="Bookman Old Style" w:eastAsia="Times New Roman" w:cs="Times New Roman"/>';
   const xe = s => String(s ?? "").replace(/&/g, "&amp;").replace(/</g, "&lt;").replace(/>/g, "&gt;").replace(/"/g, "&quot;");
   const he = xe;
+  /* dado faltando: [TEXTO EM MAIÚSCULAS]; "[...]" das citações não conta */
+  const PH = /(\[[^\]\n]{0,60}[A-ZÁÉÍÓÚÂÊÔÃÕÇ][^\]\n]{0,60}\])/, PH1 = /^\[[^\]\n]*[A-ZÁÉÍÓÚÂÊÔÃÕÇ][^\]\n]*\]$/;
 
   /* divide o texto em trechos com formatação: **negrito**, __sublinhado__, _itálico_ */
   function runs(x) {
@@ -46,8 +48,8 @@
     const sz = o.sz || 24;
     p += `<w:sz w:val="${sz}"/><w:szCs w:val="${sz}"/>`;
     // quebras de linha dentro do trecho; [DADO FALTANDO] sai marcado em amarelo para conferir
-    const one = t => t.split(/(\[[^\]\n]{1,60}\])/).filter(Boolean).map(seg =>
-      `<w:r><w:rPr>${p}${/^\[.*\]$/.test(seg) ? '<w:highlight w:val="yellow"/>' : ""}</w:rPr><w:t xml:space="preserve">${xe(seg)}</w:t></w:r>`).join("");
+    const one = t => t.split(PH).filter(Boolean).map(seg =>
+      `<w:r><w:rPr>${p}${PH1.test(seg) ? '<w:highlight w:val="yellow"/>' : ""}</w:rPr><w:t xml:space="preserve">${xe(seg)}</w:t></w:r>`).join("");
     return String(r.t).split("\n").map((t, k) => `${k ? `<w:r><w:rPr>${p}</w:rPr><w:br/></w:r>` : ""}${one(t)}`).join("");
   }
 
@@ -85,9 +87,9 @@
       case "p": return pXml(b.x, { ind: 'w:firstLine="1418"' }) + blankXml();
       case "pl": return pXml(b.x) + blankXml();
       case "title": return pXml(b.x, { shd: "A6A6A6", jc: "center", b: 1 }) + blankXml();
-      case "h": return pXml(b.x, { shd: "A6A6A6", jc: "center", b: 1, keep: 1 }) + blankXml();
-      case "h2": return pXml(b.x, { b: 1, keep: 1 }) + blankXml();
-      case "cit": return pXml(b.x, { ind: 'w:left="2268"', sz: 20 }) + blankXml();
+      case "h": return pXml(b.x, { shd: "A6A6A6", jc: "center", b: 1, keep: 1 }) + pXml("", { keep: 1 });
+      case "h2": return pXml(b.x, { b: 1, keep: 1 }) + pXml("", { keep: 1 });
+      case "cit": return String(b.x).split("\n").map(l => pXml(l, { ind: 'w:left="2268"', sz: 20 })).join("") + blankXml();
       case "ped": return pXml(`**${b.k}** ${b.x}`, { ind: 'w:left="1418" w:hanging="0"' }) + blankXml();
       case "sub": return pXml(`**${b.k}** ${b.x}`, { ind: 'w:left="2126"' }) + blankXml();
       case "tbl": return tblXml(b) + blankXml();
@@ -115,7 +117,7 @@
     }).join("");
   }
   function blockHtml(b) {
-    const mark = t => /\[[^\]]+\]/.test(t) ? t.replace(/\[([^\]]+)\]/g, '<mark>[$1]</mark>') : t;
+    const mark = t => t.replace(new RegExp(PH.source, "g"), "<mark>$1</mark>");
     switch (b.t) {
       case "end": return `<p class="end">${mark(rHtml(String(b.x).toUpperCase()))}</p><div class="sp" style="height:${6 * 1.15}em"></div>`;
       case "blank": return "";

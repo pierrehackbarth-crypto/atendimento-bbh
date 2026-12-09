@@ -280,7 +280,7 @@
     tPrev = setTimeout(() => {
       const B = M.montar(D, hoje());
       $("#previa").innerHTML = X.previewHtml(B);
-      const faltam = new Set(); B.forEach(b => { const s = [b.x, ...(b.rows || []).flat()].join(" "); (s.match(/\[[A-ZÁÉÍÓÚÂÊÔÃÕÇ0-9 \/º.,()-]{2,60}\]/g) || []).forEach(x => faltam.add(x)); });
+      const faltam = new Set(); B.forEach(b => { const s = [b.x, ...(b.rows || []).flat()].join(" "); (s.match(/\[[A-ZÁÉÍÓÚÂÊÔÃÕÇ][A-ZÁÉÍÓÚÂÊÔÃÕÇ0-9 \/º.,()-]{1,60}\]/g) || []).forEach(x => faltam.add(x)); });
       $("#faltam").textContent = faltam.size ? `${faltam.size} dado(s) a completar: ${[...faltam].slice(0, 6).join(" ")}${faltam.size > 6 ? "…" : ""}` : "Sem dados faltando";
     }, 150);
   }
