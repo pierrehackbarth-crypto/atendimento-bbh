@@ -884,7 +884,12 @@ table.grid .z{color:var(--faint)}
     (extras || []).forEach((x) => { if (x && x.data && (!x.trib || x.trib === trib)) H.add(x.data); });
     return H;
   }
-  function ehSentenca(it) { return norm((it.tipo || "") + " " + (it.evento || "")).includes("sentenca") && (it.dias === 10 || it.dias === 15); }
+  /* Intimação de sentença ou acórdão. Na planilha do eproc vem no Evento (com o prazo em dias);
+     na planilha analisada vem na coluna "Base (último ato lido)", sem o número de dias. */
+  function ehSentenca(it) {
+    if (it.dias != null && it.dias < 8) return false;
+    return /\b(sentenca|acordao)\b/.test(norm((it.tipo || "") + " " + (it.evento || "")));
+  }
   /* Prazo de ED (5 dias úteis) com conferência contra o prazo final do eproc.
      Retorna {data, conferido}: conferido=false quando o calendário não reproduz o final do eproc;
      nesse caso a data devolvida é a mais cedo possível (nunca depois do prazo real). */
@@ -893,7 +898,9 @@ table.grid .z{color:var(--faint)}
     const H = calendario(it.trib, extras), off = offsetDe(it.trib);
     /* o eproc às vezes informa em "Início Prazo" o primeiro dia da contagem e às vezes a data da ciência:
        vale a leitura que reproduz o prazo final informado pelo próprio eproc */
-    const ok = [off, 1 - off].filter((o) => enesimoUtil(it.inicio, it.dias, o, H) === it.final).map((o) => enesimoUtil(it.inicio, 5, o, H)).sort();
+    /* sem o número de dias (planilha analisada): vale o prazo usual (10, 15 ou 30 dias úteis) que reproduz o final */
+    const ns = it.dias ? [it.dias] : [15, 10, 30];
+    const ok = [off, 1 - off].filter((o) => ns.some((n) => enesimoUtil(it.inicio, n, o, H) === it.final)).map((o) => enesimoUtil(it.inicio, 5, o, H)).sort();
     if (ok.length) return { data: ok[0], conferido: true };
     /* não bateu: devolve a data mais cedo possível, para o alerta nunca chegar atrasado */
     const cands = [enesimoUtil(it.inicio, 5, off, H), enesimoUtil(it.inicio, 5, 0, new Set())].filter(Boolean).sort();
