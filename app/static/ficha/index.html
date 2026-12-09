@@ -253,7 +253,16 @@ const AS_SHORT={atc:"ATC",especial:"Especial",idade:"Idade",incap:"Incapacidade"
 
 /* ---------- escritório (dados do modelo) ---------- */
 const KIT_DOCS=[{k:"ficha",l:"Ficha de atendimento",a:"PTC"},{k:"entrevista",l:"Entrevista – ação trabalhista",a:"T"},{k:"contrato",l:"Contrato de honorários",a:"PTC"},{k:"procuracao",l:"Procuração judicial (+ honorários)",a:"PTC"},{k:"hipo",l:"Declaração de hipossuficiência",a:"PTC"},{k:"resid",l:"Declaração de residência",a:"PTC"},{k:"procInss",l:"Procuração INSS",a:"P"},{k:"termo",l:"Termo de ciência e responsabilidade",a:"P"},{k:"procSeg",l:"Procuração para a seguradora",a:"C"},{k:"reqSeg",l:"Requerimento de cópia da apólice",a:"C"}];
-const kitDaArea=()=>KIT_DOCS.filter(x=>x.a.includes(AREA()[0]));
+const kitDaArea=()=>{const m=MOD();return m?KIT_DOCS.filter(x=>m.docs.includes(x.k)):KIT_DOCS.filter(x=>x.a.includes(AREA()[0]))};
+/* ---------- modelos de ficha do escritório (kits próprios por tipo de ação; enviados pelo Dr. Pierre em 08/12/2026) ---------- */
+const MODELOS=[
+ {k:"alvara",l:"Alvará judicial",area:"Previdenciário",docs:["ficha","contrato","procuracao","hipo","resid","procInss"]},
+ {k:"interdicao",l:"Interdição / curatela",area:"Cível",docs:["ficha","contrato","procuracao","resid"]},
+ {k:"tese_sm",l:"Tese salário-maternidade",area:"Cível",docs:["ficha","contrato","procuracao","hipo","resid"]},
+ {k:"irpf",l:"Isenção de IRPF e verbas acumuladas",area:"Cível",docs:["ficha","contrato","procuracao","resid"]}
+];
+const MOD_PADRAO="Padrão da área";
+const MOD=()=>{if(!cur||!cur.d)return null;const v=cur.d.modelo;return MODELOS.find(m=>m.l===v&&m.area===AREA())||null};
 const ADVS={"Jorge Buss":"Dr. JORGE BUSS","Salésio Buss":"Dr. SALÉSIO BUSS","Pierre Hackbarth":"Dr. PIERRE HACKBARTH","Otávio José Buss":"Dr. OTÁVIO JOSÉ BUSS"};
 const OFFICE={
  nome:"BUSS & HACKBARTH ADVOGADOS ASSOCIADOS",
@@ -267,7 +276,20 @@ OFFICE.outorgadosSeg=OFFICE.outorgadosInss.replace(" HELENA MARIA GRAF KRIEGER, 
 
 /* ---------- schema ---------- */
 const SECTIONS=[
- {id:"area",t:"Área do direito",f:[{k:"area",l:"Área do atendimento",t:"seg",o:["Previdenciário","Trabalhista","Cível"],def:"Previdenciário",w:"full"}]},
+ {id:"area",t:"Área do direito",f:[{k:"area",l:"Área do atendimento",t:"seg",o:["Previdenciário","Trabalhista","Cível"],def:"Previdenciário",w:"full"},
+  {k:"modelo",l:"Modelo de ficha",t:"seg",area:"!Trabalhista",o:[MOD_PADRAO,...MODELOS.map(m=>m.l)],oFn:()=>[MOD_PADRAO,...MODELOS.filter(m=>m.area===AREA()).map(m=>m.l)],def:MOD_PADRAO,w:"full",note:"Os modelos próprios trocam a ficha, o contrato e a procuração pelo texto do modelo do escritório"}]},
+ {id:"modelo",t:"Dados do modelo",f:[
+  {k:"alv_falecido",l:"Nome do(a) falecido(a)",w:"w4",show:["modelo","Alvará judicial"]},
+  {k:"alv_parentesco",l:"O(a) falecido(a) era do cliente",t:"select",o:["mãe","pai","cônjuge","companheiro(a)","filho(a)","irmão(ã)","avó","avô"],show:["modelo","Alvará judicial"]},
+  {k:"alv_objeto",l:"Valores a levantar",w:"full",ph:"saldo do pagamento e 13º salário da aposentadoria e pensão",show:["modelo","Alvará judicial"]},
+  {k:"int_nome",l:"Nome do requerido / interditando",w:"w4",show:["modelo","Interdição / curatela"]},
+  {k:"int_vinculo",l:"O cliente (requerente) é do interditando",t:"select",o:["cônjuge","filho(a)","pai/mãe","irmão(ã)","neto(a)","outro parente"],show:["modelo","Interdição / curatela"]},
+  {k:"int_endereco",l:"Endereço do interditando",w:"full",ph:"Em branco = mesmo endereço do cliente",show:["modelo","Interdição / curatela"]},
+  {k:"int_valor",l:"Honorários fixos (R$)",t:"number",mono:1,def:"2500",show:["modelo","Interdição / curatela"]},
+  {k:"int_pagto",l:"Forma de pagamento",w:"w4",def:"a ser pago no ato da contratação",show:["modelo","Interdição / curatela"]},
+  {k:"irpf_tipo",l:"Pedido",t:"select",o:["Isenção do IR mensal","Isenção do IR mensal e restituição das verbas acumuladas","Restituição do IR sobre verbas acumuladas"],def:"Isenção do IR mensal",w:"w4",show:["modelo","Isenção de IRPF e verbas acumuladas"]},
+  {k:"mod_relato",l:"Relato (sai na ficha)",t:"textarea",w:"full",ph:"Interdição: quadro de saúde do interditando e por que precisa ser representado. Isenção de IRPF: moléstia grave do laudo. Salário-maternidade: período do benefício.",show:["modelo",MODELOS.map(m=>m.l)]}
+ ]},
  {id:"cad",drop:"pessoal",t:"Cadastro do cliente",f:[
   {calc:"ler_pessoal"},
   {k:"nome",l:"Nome completo",w:"w4",note:"Digite 3 letras para buscar na base de clientes"},
@@ -779,6 +801,109 @@ function pageProcOutra(){const d=cur.d,o=OUTRA_EMB();const A=cur.assuntos;let h=
   const P=parseInt(d.ho_perc||"30",10)||30;
   h+=`<h3>CONTRATO DE HONORÁRIOS ADVOCATÍCIOS</h3><p>Conforme reza o <b>CONTRATO DE HONORÁRIOS ADVOCATÍCIOS</b>, "2. O(a) contratante pagará aos contratados, a título de honorários advocatícios, a quantia de ${perc(P)} sobre as vantagens auferidas na demanda, bem como sobre as prestações vencidas e vincendas que serão auferidas pelo(a) contratante ao final do processo, quando dos cálculos de liquidação." A parte contratante autoriza a expedição em separado de RPV ou Precatório em nome dos sócios acima contratados, do valor correspondente aos honorários contratuais ora estabelecidos.</p>`}
  h+=`<p>${localData()}</p>`+sig2();return h}
+/* ---------- textos dos modelos do escritório ---------- */
+const FALECIMENTO=`<u><b>DOS HONORÁRIOS ADVOCATÍCIOS EM CASO DE FALECIMENTO</b></u>. Em caso de falecimento do(a) CONTRATANTE, havendo ações judiciais ou administrativas em andamento, ou créditos disponíveis ou futuros em seu favor, os honorários advocatícios contratados permanecerão devidos, obrigando-se os herdeiros ao respectivo pagamento, mediante desconto dos valores recebidos em nome do(a) falecido(a), limitado ao montante do crédito existente.`;
+const UNIAO="PAGÁVEL EM UMA ÚNICA VEZ na data do depósito da UNIÃO (Fazenda Nacional)";
+function modObjeto(m){return m.k==="alvara"?"AÇÃO PREVIDENCIÁRIA":m.k==="interdicao"?"AÇÃO DE INTERDIÇÃO":"AÇÃO DECLARATÓRIA c/c REPETIÇÃO DE INDÉBITO"}
+const ALV_PAR={"mãe":"SUA MÃE, SRA.","pai":"SEU PAI, SR.","avó":"SUA AVÓ, SRA.","avô":"SEU AVÔ, SR.","cônjuge":"SEU(SUA) CÔNJUGE, SR(A).","companheiro(a)":"SEU(SUA) COMPANHEIRO(A), SR(A).","filho(a)":"SEU(SUA) FILHO(A), SR(A).","irmão(ã)":"SEU(SUA) IRMÃO(Ã), SR(A)."};
+function alvTexto(){const d=cur.d,p=d.alv_parentesco||"";
+ const obj=(d.alv_objeto||"saldo do pagamento e 13º salário da aposentadoria e pensão").trim();
+ return`ALVARÁ JUDICIAL PARA LEVANTAMENTO DO ${esc(obj.toUpperCase())} DE ${ALV_PAR[p]||PH("PARENTESCO")} ${d.alv_falecido?esc(d.alv_falecido.toUpperCase()):PH("NOME DO(A) FALECIDO(A)")}`}
+function sigContrato(){return`<table class="sig" style="width:100%;margin-top:36pt;border-collapse:collapse"><tr><td style="width:50%;text-align:center;vertical-align:top;border:none">____________________________<br><b>CONTRATANTE</b><br>${sigNome()}</td><td style="width:50%;text-align:center;vertical-align:top;border:none">____________________________<br><b>CONTRATADOS</b><br></td></tr></table>`}
+function pageFichaModelo(){const d=cur.d,m=MOD();let h=`<h1>FICHA DE ATENDIMENTO</h1>`;
+ h+=`<p>${qual({fone:true})};</p>`;
+ const rel=(d.mod_relato||"").trim(),R=rel?esc(rel).replace(/\n/g,"<br>"):"";
+ if(m.k==="tese_sm"){h+=`<p>Requer que o escritório Buss &amp; Hackbarth Advogados Associados ingresse com <b>TESE SALÁRIO-MATERNIDADE</b>.</p>`;if(R)h+=`<p><b>Relato:</b> ${R}</p>`}
+ else if(m.k==="irpf"){h+=`<p>Requer que o escritório Buss &amp; Hackbarth Advogados Associados ingresse com Ação de Repetição de Indébito em face de: <b>UNIÃO (FAZENDA NACIONAL)</b>.</p><p><b>${esc((d.irpf_tipo||"Isenção do IR mensal").toUpperCase())}</b></p>`;h+=R?`<p>${R}</p>`:`<p>A parte requerente possui ${PH("MOLÉSTIA GRAVE / DOENÇA DO LAUDO")}.</p>`}
+ else if(m.k==="interdicao"){h+=`<p>Requer que o escritório ${esc(OFFICE.curto)} ingresse com <b>AÇÃO DE INTERDIÇÃO</b>.</p>`;
+  h+=B("NOME DO REQUERIDO/INTERDITANDO:",d.int_nome?esc(d.int_nome.toUpperCase()):PH("NOME DO INTERDITANDO"));
+  h+=B("Endereço do interditando:",d.int_endereco?esc(d.int_endereco):"o mesmo do(a) requerente.");
+  if(d.int_vinculo)h+=B("Vínculo:",`o(a) requerente é ${esc(d.int_vinculo)} do(a) requerido(a).`);
+  h+=R?`<p>${R}</p>`:`<p>${PH("RELATO: QUADRO DE SAÚDE DO INTERDITANDO E POR QUE NÃO TEM CONDIÇÕES DE GERIR SEUS BENS")}</p>`;
+  h+=`<p><b>OBS: Solicitar ao médico que o(a) acompanha para responder os quesitos que se encontram na pasta.</b></p>`}
+ else if(m.k==="alvara"){h+=`<p>Requer que o escritório ${esc(OFFICE.curto)} ingresse com Ação Previdenciária:</p><p>&nbsp;&nbsp;&nbsp;&nbsp;- <b>${alvTexto()}</b></p>`;if(R)h+=`<p>${R}</p>`}
+ const obs=[d.observacoes,d.proximosPassos].filter(Boolean).join("\n");
+ if(obs)h+=`<p style="margin-top:10pt"><b>Obs: ${esc(obs).replace(/\n/g,"<br>")}</b></p>`;
+ h+=`<p></p><p class="c" style="text-align:center;margin-top:20pt">${localData()}</p><p class="c" style="text-align:center">_______________________________<br><b>De acordo com o acima exposto.</b></p>`+advLinha();
+ if(m.k==="alvara")h+=`<p>Especialista em Direito Previdenciário</p>`;
+ return h}
+function pageContratoModelo(){const d=cur.d,m=MOD(),P=hoP();let h=`<h1>CONTRATO DE HONORÁRIOS ADVOCATÍCIOS</h1>`;
+ h+=`<p><b>CONTRATANTE:</b> ${qual()};</p><p>${CONTRATADOS_OUTRA}</p>`;
+ const C=[];let n=1;const add=t=>C.push(`${n++}. ${t}`);
+ if(m.k==="interdicao"){
+  add(`O(a) contratante contrata os serviços profissionais dos contratados para o fim especial de interpor <b>AÇÃO DE INTERDIÇÃO</b>.`);
+  add(`O contratante pagará ao contratado, a título de HONORÁRIOS, uma importância de <b>${reais(d.int_valor||"2500")}</b>, ${esc(d.int_pagto||"a ser pago no ato da contratação")}.`);
+  C.push(`2.1. Em caso de inadimplemento do valor acima estipulado a parte contratante fica ciente desde já que incidirá multa de 5% (cinco por cento) sobre o valor devido, acrescido de juros legais de 1% (um por cento) ao mês e/ou 0,033% (zero vírgula zero trinta e três por cento) ao dia;`);
+  C.push(`2.2. Sobre o valor do item 2 não estão incluídas despesas e retificações no registro civil/imóveis que vierem a ser necessárias.`);
+  add(`Na hipótese de honorários de sucumbência, independentemente do percentual, os mesmos serão devidos aos contratados.`);
+  add(`O(a) contratante autoriza os contratados a efetuar o desconto dos honorários advocatícios, mencionados nas cláusulas acima, diretamente na fonte pagadora (processo ou venda do imóvel), mediante apresentação do contrato.`);
+  add(`Não se compreendem nas quantias acima convencionadas quaisquer despesas ou custas judiciais/processuais ou extrajudiciais.`);
+  add(`Considerar-se-á devido e vencido, em favor dos contratados, o total da quantia dos honorários estipulados e obriga o(a) contratante ao seu pagamento, se revogar o mandato, tácita ou expressamente, em qualquer fase processual, mesmo antes da sentença, ou, ainda, na hipótese de acordo direto com a parte contrária, sem a anuência dos contratados ou qualquer outro ato do(a) contratante que possa obstar o seguimento da causa, como nas hipóteses de ausência à perícia judicial, audiência, etc.`);
+  add(`No caso de improcedência TOTAL da ação, em qualquer instância, estará o(a) contratante isento(a) do pagamento dos honorários advocatícios, salvo nos casos retromencionados e nas hipóteses em que o(a) contratante deixar de comparecer à perícia, à audiência, etc.`);
+  add(`As partes ajustam, desde já, que a interposição de recursos judiciais ou a apresentação de contrarrazões recursais ficará a critério exclusivo dos causídicos/contratados, que terão a incumbência de avaliar sua viabilidade ou não, ficando os mesmos isentos de qualquer responsabilidade.`);
+  add(`As partes ajustam que os contratados poderão realizar acordo judicial sem a necessidade de prévia comunicação ao(à) contratante, ficando os mesmos isentos de qualquer responsabilidade.`);
+  add(`O(a) contratante se obriga a atualizar seus dados cadastrais junto ao escritório dos causídicos/contratados, tais como: residência, telefone, estado civil, comprovante de residência, etc., além de se obrigar a manter-se informado quanto ao andamento processual, a fim de permitir o imediato contato para fins de informações processuais, especialmente em relação às datas de audiências e perícias, ficando os contratados isentos de qualquer responsabilidade.`);
+  add(FALECIMENTO);
+  add(`O foro de competência para qualquer ação oriunda deste contrato é o da cidade de Blumenau/SC.`);
+ }else if(m.k==="alvara"){
+  add(`O(a) contratante contrata os serviços profissionais ESPECIALIZADOS dos contratados para o fim especial de interpor <b>AÇÃO PREVIDENCIÁRIA</b> contra o INSTITUTO NACIONAL DO SEGURO SOCIAL, objetivando <b>ALVARÁ JUDICIAL</b> para levantamento de valores residuais.`);
+  add(`O contratante pagará ao contratado, a título de HONORÁRIOS, uma importância equivalente a <b>${perc(P).toUpperCase()}</b> sobre as vantagens auferidas na demanda, bem como sobre as prestações vencidas e vincendas que serão auferidas pelo(a) contratante ao final do processo;`);
+  C.push(`2.1. Compreendem-se como prestações vencidas todas as parcelas devidas ou recebidas pelo(a) contratante, desde a data da revisão do benefício previdenciário até a data do trânsito em julgado da decisão judicial.`);
+  C.push(`2.2. Compreendem-se como prestações vincendas todas as parcelas devidas ou recebidas pelo(a) contratante, desde a data do trânsito em julgado da sentença até a data em que as contas estiverem disponíveis para saque, na requisição de pequeno valor – RPV.`);
+  C.push(`2.3. Serão devidos honorários ao escritório contratado, em percentual previsto acima, sobre qualquer valor acumulado pago administrativamente ao contratante (complemento positivo ou outra forma) em razão do objeto do contrato, seja tal valor referente a crédito de período anterior ou posterior ao serviço prestado.`);
+  add(`Eventual compensação de débito do contratante junto à Fazenda Pública não prejudicará a cobrança integral dos honorários contratados sobre o total bruto da condenação.`);
+  add(`Em havendo acordo nos autos, a parte contratante compromete-se em pagar os honorários contratados no "item 2" sobre o valor total da presente demanda, sem prejuízo do percentual optado no acordo;`);
+  add(`Em havendo substituição de espécie de benefício (conversão de aposentadoria por tempo de contribuição em aposentadoria especial), fica assegurado aos contratados, além do percentual constante no item "2" acima, o importe equivalente a 02 (duas) parcelas do benefício previdenciário auferido mensalmente;`);
+  add(`Em havendo renúncia de valores nos autos, a parte contratante compromete-se em pagar os honorários contratados no "item 2", a título de honorários advocatícios, sobre o valor renunciado na demanda;`);
+  add(`Havendo necessidade de interposição de recurso ou contrarrazoar recurso interposto pela parte contrária, fica desde já acrescido o percentual contratado no "item 2" em 5% (cinco por cento), passando então para o <b>TOTAL DE ${perc(P+5).toUpperCase()}</b>;`);
+  add(`Em caso de inadimplemento do valor acima estipulado a parte contratante fica ciente desde já que incidirá multa de 5% (cinco por cento) sobre o valor devido, acrescido de juros legais de 1% (um por cento) ao mês e/ou 0,033% (zero vírgula zero trinta e três por cento) ao dia;`);
+  add(`Na hipótese de honorários de sucumbência, independentemente do percentual, os mesmos serão devidos aos contratados.`);
+  add(`Os honorários ora ajustados, bem como os que venham a ser arbitrados por sentença, não serão prejudicados por ocasião de revisão ou concessão de benefício na via administrativa ou por qualquer outro feito judicial anteriormente ou posteriormente proposto;`);
+  add(`O(a) contratante autoriza os contratados a efetuar o desconto dos honorários advocatícios, mencionados nas cláusulas acima, diretamente na fonte pagadora, mediante apresentação do contrato em juízo para desconto imediato ou quando do pagamento das prestações vencidas, independentemente de se tratar de alvará judicial, RPV, precatório, acordo judicial ou extrajudicial, ou qualquer outra forma de pagamento.`);
+  add(`Não se compreendem nas quantias acima convencionadas quaisquer despesas ou custas judiciais/processuais ou extrajudiciais.`);
+  add(`Fica estabelecido que, iniciados os serviços específicos no "item 1", serão devidos os honorários contratados por completo neste instrumento e obriga o(a) contratante ao seu pagamento, se revogar o mandato, tácita ou expressamente, em qualquer fase processual, mesmo antes da sentença, ou, ainda, na hipótese de acordo direto com a parte contrária, sem a anuência do(s) contratado(s) ou qualquer outro ato do(a) contratante que possa obstar o seguimento da causa, como nas hipóteses de ausência à perícia judicial, audiência, etc.;`);
+  add(`No caso da improcedência da ação, em qualquer instância, estará o(a) contratante isento(a) do pagamento dos honorários advocatícios, salvo nos casos retromencionados e nas hipóteses em que o(a) contratante deixar de comparecer à perícia, à audiência, etc.`);
+  add(`As partes ajustam, desde já, que a interposição de recursos judiciais ou a apresentação de contrarrazões recursais ficará a critério exclusivo dos causídicos/contratados, que terão a incumbência de avaliar sua viabilidade ou não, ficando os mesmos isentos de qualquer responsabilidade.`);
+  add(`As partes ajustam que o(s) contratado(s) poderá(ão) realizar acordo judicial sem a necessidade expressa de prévia comunicação ao(à) contratante, ficando o mesmo isento de qualquer responsabilidade;`);
+  add(`No caso de os percentuais estipulados no "item 2" supracitado não atingirem 2 (dois) salários mínimos vigentes quando da assinatura do presente contrato, fica desde já ajustado este como valor mínimo a ser pago ao escritório contratado a título de honorários advocatícios.`);
+  add(`O(a) contratante se obriga a atualizar seus dados cadastrais junto ao escritório dos causídicos/contratado(s), tais como: residência, telefone, estado civil, comprovante de residência, etc., além de se obrigar a manter-se informado quanto ao andamento processual, a fim de permitir o imediato contato para fins de informações processuais, especialmente em relação às datas de audiências e perícias, ficando o(s) contratado(s) isento(s) de qualquer responsabilidade;`);
+  add(`Ainda, no caso da necessidade de apresentação de cálculos de liquidação por parte do(a) contratante, ficarão a cargo deste os honorários do perito contábil, à razão de 5% (cinco por cento) sobre o montante dos cálculos apurados e homologados no processo em questão, que correrão às expensas do(a) contratante.`);
+  add(`Em caso de descumprimento de qualquer uma das cláusulas acima mencionadas, tem-se como renunciado o mandato outorgado à contratada/causídicos, ficando ressalvado o direito da cobrança integral dos honorários ora ajustados;`);
+  add(FALECIMENTO);
+  add(`Fica eleito o Foro de Blumenau/SC para dirimir quaisquer dúvidas oriundas deste instrumento, com renúncia expressa de ambas as partes a qualquer outro, por mais privilegiado que seja;`);
+ }else{
+  add(`A contratada obriga-se, face ao mandato judicial que lhe foi outorgado, prestar seus serviços profissionais na defesa dos direitos, na <b>AÇÃO DECLARATÓRIA c/c REPETIÇÃO DE INDÉBITO</b>.`);
+  add(m.k==="irpf"
+   ?`O contratante pagará ao contratado, a título de HONORÁRIOS, uma importância equivalente a <b>${perc(P).toUpperCase()}</b> sobre as vantagens auferidas na demanda, bem como sobre as prestações vencidas e vincendas que serão auferidas pelo(a) contratante ao final do processo, quando dos cálculos de liquidação, inclusive sobre eventual complemento positivo, bem como os <b>(03) TRÊS VALORES DE RESTITUIÇÃO MENSAL</b> que irá receber no mês de quitação deste, se não, será parcelado em igual número de meses e não será aceita parcela antecipada na véspera do aumento do benefício, <b>${UNIAO}</b>.`
+   :`O contratante pagará ao contratado, a título de HONORÁRIOS, uma importância equivalente a <b>${perc(P).toUpperCase()}</b> sobre as vantagens auferidas na demanda, <b>${UNIAO}</b>.`);
+  add(`Em caso de não pagamento da primeira parcela, fica automaticamente rescindido o presente contrato, desobrigando a contratada/causídicos de ajuizar a demanda à qual foi contratada.`);
+  add(`Eventual compensação de débito do contratante não prejudicará a cobrança integral dos honorários contratados sobre o total bruto da condenação.`);
+  add(`Em havendo acordo nos autos, sem a anuência do advogado, a parte contratante deverá pagar os honorários contratados sobre o valor total da presente demanda, ou seja, sobre 100% (cem por cento) do valor devido;`);
+  add(`Em havendo renúncia de valores nos autos, a parte contratante compromete-se em pagar à parte contratada ${perc(P)} a título de honorários advocatícios sobre o valor renunciado na demanda;`);
+  add(`Em caso de inadimplemento do valor acima estipulado a parte contratante fica ciente desde já que incidirá multa de 2% (dois por cento) sobre o valor devido, acrescido de juros legais de 1% (um por cento) ao mês e/ou 0,033% (zero vírgula zero trinta e três por cento) ao dia;`);
+  add(`Na hipótese de honorários de sucumbência, independentemente do percentual, os mesmos serão devidos aos contratados.`);
+  add(`O(a) contratante autoriza os contratados a efetuarem o destaque de honorários advocatícios, mencionados nas cláusulas acima, diretamente na fonte pagadora, mediante apresentação do contrato em juízo para desconto imediato ou quando do pagamento das prestações vencidas, independentemente de se tratar de alvará judicial, RPV, precatório, acordo judicial ou extrajudicial, ou qualquer outra forma de pagamento.`);
+  add(`Não se compreendem nas quantias acima convencionadas quaisquer despesas ou custas judiciais/processuais ou extrajudiciais.`);
+  add(`Considerar-se-á devido e vencido, em favor dos contratados, o total da quantia dos honorários estipulados e obriga o(a) contratante ao seu pagamento, se revogar o mandato ou substabelecer sem reserva de poderes, em qualquer fase processual, mesmo antes da sentença, ou, ainda, praticar qualquer outro ato do(a) contratante que possa obstar o seguimento da causa, como nas hipóteses de ausência à audiência, perícia judicial, etc.`);
+  add(`As partes ajustam, desde já, que a interposição de recursos judiciais ou a apresentação de contrarrazões recursais ficará a critério exclusivo dos causídicos/contratados, que terão a incumbência de avaliar sua viabilidade ou não, ficando os mesmos isentos de qualquer responsabilidade.`);
+  add(`As partes ajustam que os contratados poderão realizar acordo judicial sem a anuência expressa no termo de acordo do(a) contratante, ficando os mesmos isentos de qualquer responsabilidade.`);
+  add(`O(a) contratante se obriga a atualizar seus dados cadastrais junto ao escritório dos causídicos/contratados, tais como: residência, telefone, estado civil, comprovante de residência, etc., além de se obrigar a manter-se informado quanto ao andamento processual, a fim de permitir o imediato contato para fins de informações processuais, especialmente em relação às datas de audiências e perícias, ficando os contratados isentos de qualquer responsabilidade.`);
+  add(`As partes ajustam ainda que, no caso de não comparecimento em audiência designada, levando o processo ao seu arquivamento, caberá ao advogado integrante da sociedade contratada a importância de R$ 1.620,00 (mil seiscentos e vinte reais) a título de honorários pela propositura da demanda, sendo R$ 1.200,00 (mil e duzentos reais) pela elaboração da peça inicial e R$ 420,00 (quatrocentos e vinte reais) relativa à audiência de conciliação, conforme Tabela da OAB/SC de 2014.`);
+  add(`Em caso de descumprimento de qualquer uma das cláusulas acima mencionadas, tem-se como renunciado o mandato outorgado à contratada/causídicos, ficando ressalvado o direito da cobrança dos honorários ajustados.`);
+  add(FALECIMENTO);
+  add(`Fica eleito o Foro de Blumenau/SC para dirimir quaisquer dúvidas oriundas deste instrumento, com renúncia expressa de ambas as partes a qualquer outro, por mais privilegiado que seja.`);
+ }
+ C.push(`E, por estarem assim justos e contratados, assinam o presente em duas vias, de igual teor e para uma só finalidade, sem a presença de testemunhas.`);
+ h+=C.map(x=>`<p>${x}</p>`).join("")+`<p>${localData()}</p>`+sigContrato();return h}
+function pageProcModelo(){const d=cur.d,m=MOD(),P=hoP(),obj=modObjeto(m);let h=`<h1>PROCURAÇÃO</h1>`;
+ h+=`<p><b><u>OUTORGANTE/CONTRATANTE:</u></b> ${qual()};</p><p>${outorgadosOutra()}</p>`;
+ const jef=m.k==="interdicao"?"bem como renunciar valores, ":"bem como renunciar valores para determinação de competência dos Juizados Especiais Federais, estabelecida pela Lei nº 10.259/01 e para fins de emissão de requisição de pequeno valor – RPV aos Tribunais Regionais Federais, ";
+ const extra=m.k==="alvara"?"bem como requerer benefício, cópia de processo de concessão, CNIS, extrato de pagamento, histórico de créditos, protocolar pedidos de certidões perante o INSS, bem como todo e qualquer poder necessário para representar o outorgante perante a Autarquia Previdenciária, ":m.k==="interdicao"?"":"bem como requerer cópia de extrato de FGTS, protocolar pedidos de certidões, bem como todo e qualquer poder necessário para representar o outorgante, ";
+ h+=`<p><b><u>PODERES:</u></b> Pelo presente instrumento particular de mandato, o outorgante nomeia e constitui seus bastante procuradores os outorgados, para com amplos e ilimitados poderes, em conjunto ou separadamente, usar os poderes da cláusula "AD JUDICIA", "AD NEGOCIA" ou "EXTRA JUDICIA" e para o FORO EM GERAL e especialmente para interpor <b><u>${obj}</u></b>, podendo, dito(s), procurador(es) <b><u>variar de ações pelo prazo de doze meses</u></b>, confessar, reconhecer o pedido, transigir, renunciar ao direito sobre o qual se fundarem as ações, ${jef}receber e dar quitação, inclusive levantar valores depositados em nome do outorgante em processos que tramitam nas Varas Federais e Estaduais, nos Juizados Especiais Federais e na Vara da Fazenda, fazer acordos e firmar compromissos, produzir provas, justificações, requerer medidas preventivas, concordar com cálculos, ratificar desistências, representar o outorgante em qualquer instância ou tribunal, ${extra}praticar enfim todos os atos necessários ao fiel e cabal desempenho do presente mandato, exceto receber citações iniciais, podendo dito(s) procurador(es) substabelecer com ou sem reserva de poderes, o que dará o outorgante tudo por bom, firme e válido.</p>`;
+ if(m.k==="tese_sm"||m.k==="irpf")h+=`<p><b>FINALIDADE:</b> ${obj} em face da UNIÃO (Fazenda Nacional).</p>`;
+ if(m.k!=="interdicao"){const pg=m.k==="alvara"?"PAGÁVEL EM UMA ÚNICA VEZ na data do depósito do INSS":UNIAO;
+  h+=`<h3>CONTRATO DE HONORÁRIOS ADVOCATÍCIOS</h3><p>Conforme reza o <b>CONTRATO DE HONORÁRIOS ADVOCATÍCIOS</b>, "2. O contratante pagará ao contratado, a título de HONORÁRIOS, uma importância equivalente a ${perc(P).toUpperCase()} sobre as vantagens auferidas na demanda, bem como sobre as prestações vencidas e vincendas que serão auferidas pelo(a) contratante ao final do processo, quando dos cálculos de liquidação, inclusive sobre eventual complemento positivo, ${pg}."${m.k==="alvara"?"":" A parte contratante autoriza a expedição em separado de RPV ou Precatório em nome da sociedade acima contratada, do valor correspondente aos honorários contratuais ora estabelecidos."}</p>`}
+ h+=`<p>${localData()}</p>`+sig2();return h}
 function pageEntrevista(){const d=cur.d;let h=`<h1>ENTREVISTA – AÇÃO TRABALHISTA</h1>`;
  h+=`<p><b>Autor/Reclamante:</b> ${qual({fone:true})}.</p>`;
  SECTIONS.filter(s=>s.area==="Trabalhista").forEach(s=>{const g=genericLines(s);h+=`<p style="margin-top:10pt"><b><u>${esc(s.t.toUpperCase())}</u></b></p>`+(g||`<p>${PH("NÃO PREENCHIDO")}</p>`)});
@@ -886,7 +1011,7 @@ function fieldHTML(f){
  switch(f.t){
   case"textarea":inner=`<textarea id="${id}" data-k="${f.k}" class="${f.big?"big":""}" placeholder="${esc(f.ph||"")}">${esc(v)}</textarea>`;break;
   case"select":inner=`<select id="${id}" data-k="${f.k}"><option value=""></option>${f.o.map(o=>`<option${o===v?" selected":""}>${esc(o)}</option>`).join("")}</select>`;break;
-  case"sn":case"seg":inner=`<div class="sn${f.t==="seg"?" seg":""}" role="group" aria-label="${esc(f.l)}">${(f.t==="seg"?f.o:SN).map(o=>`<button type="button" data-sn="${f.k}" data-v="${o}" class="${o===v?"on":""}" aria-pressed="${o===v}">${o}</button>`).join("")}</div>`;break;
+  case"sn":case"seg":inner=`<div class="sn${f.t==="seg"?" seg":""}" role="group" aria-label="${esc(f.l)}">${(f.t==="seg"?(f.oFn?f.oFn():f.o):SN).map(o=>`<button type="button" data-sn="${f.k}" data-v="${o}" class="${o===v?"on":""}" aria-pressed="${o===v}">${o}</button>`).join("")}</div>`;break;
   case"checks":{const arr=Array.isArray(v)?v:[];inner=`<div class="checks">${(f.oFn?f.oFn():f.o).map(o=>`<button type="button" class="chip${arr.includes(o)?" on":""}" data-ck="${f.k}" data-v="${esc(o)}" aria-pressed="${arr.includes(o)}">${esc(o)}</button>`).join("")}</div>`;break}
   case"rows":{const arr=Array.isArray(v)?v:[];
    inner=`<div class="tblw"><table class="rows"><thead><tr>${f.cols.map(c=>`<th${c.w?` style="width:${c.w}px"`:""}>${esc(c.l)}</th>`).join("")}<th style="width:34px"></th></tr></thead><tbody>${
@@ -901,7 +1026,7 @@ function fieldHTML(f){
 /* Tempo rural e tempo especial só aparecem quando há aposentadoria (ATC, especial ou idade) marcada ou nenhum pedido marcado */
 const TEMPO_PEDIDOS=["atc","especial","idade"];
 function semTempo(){const A=(cur&&cur.assuntos||[]).filter(k=>areaDoAssunto(k)==="Previdenciário");return A.length>0&&!A.some(k=>TEMPO_PEDIDOS.includes(k))}
-function secVisible(s){if((s.id==="rural"||s.id==="tesp"||s.id==="simul")&&semTempo())return false;if(s.area&&!(s.area===AREA()||(s.area[0]==="!"&&s.area.slice(1)!==AREA())))return false;return !s.spec||(cur.assuntos.includes(s.spec)&&areaDoAssunto(s.spec)===AREA())}
+function secVisible(s){if(s.id==="modelo"&&!MOD())return false;if((s.id==="rural"||s.id==="tesp"||s.id==="simul")&&semTempo())return false;if(s.area&&!(s.area===AREA()||(s.area[0]==="!"&&s.area.slice(1)!==AREA())))return false;return !s.spec||(cur.assuntos.includes(s.spec)&&areaDoAssunto(s.spec)===AREA())}
 function renderEditor(){
  const A=$("#editorArea");
  if(!cur){A.innerHTML=$("#welcomeTpl")?"":A.innerHTML;return}
@@ -1313,7 +1438,7 @@ function pedidoAuto(){const d=cur.d,ar=AREA(),A=cur.assuntos.filter(k=>areaDoAss
  return t+" DE "+nomes.join(" E/OU ");}
 function pedidoFinal(){return(cur.d.pedidoTexto||"").trim()||pedidoAuto()}
 function pedidoHTML(){const p=pedidoFinal();return p?`<b>${esc(p.toUpperCase())}</b>`:PH("PEDIDO")}
-function kitPendencias(){const d=cur.d,miss=[],r=repInfo();[["nome","nome"],["cpf","CPF"],...(r?[["rep_parentesco","parentesco do representante"],["rep_nome","nome do representante"],["rep_cpf","CPF do representante"],["rep_estadoCivil","estado civil do representante"],["rep_profissao","profissão do representante"]]:[["estadoCivil","estado civil"],["profissao","profissão"]]),["endereco","endereço"],["numero","nº"],["bairro","bairro"],["cidade","cidade"],["cep","CEP"],["telefone","telefone"]].forEach(([k,l])=>{if(!d[k])miss.push(l)});if(!cur.assuntos.length&&!d.pedidoTexto)miss.push("pedido");return miss.length?"Faltam: "+miss.join(", ")+".":"Dados de qualificação completos."}
+function kitPendencias(){const d=cur.d,miss=[],r=repInfo();[["nome","nome"],["cpf","CPF"],...(r?[["rep_parentesco","parentesco do representante"],["rep_nome","nome do representante"],["rep_cpf","CPF do representante"],["rep_estadoCivil","estado civil do representante"],["rep_profissao","profissão do representante"]]:[["estadoCivil","estado civil"],["profissao","profissão"]]),["endereco","endereço"],["numero","nº"],["bairro","bairro"],["cidade","cidade"],["cep","CEP"],["telefone","telefone"]].forEach(([k,l])=>{if(!d[k])miss.push(l)});if(!MOD()&&!cur.assuntos.length&&!d.pedidoTexto)miss.push("pedido");return miss.length?"Faltam: "+miss.join(", ")+".":"Dados de qualificação completos."}
 function sig2(){return`<table class="sig" style="width:100%;margin-top:36pt;border-collapse:collapse"><tr><td style="width:50%;text-align:center;vertical-align:top;border:none">________________________________<br><b>OUTORGANTE/CONTRATANTE</b><br>${sigNome()}</td><td style="width:50%;text-align:center;vertical-align:top;border:none">________________________________<br><b>OUTORGADO/CONTRATADO</b><br></td></tr></table>`}
 function sig1(cap){return`<p class="c" style="text-align:center;margin-top:36pt">___________________________________________<br>${cap?"<b>"+cap+"</b><br>":""}${sigNome()}</p>`}
 const B=(l,v)=>`<p><b>${l}</b> ${v}</p>`;
@@ -1321,7 +1446,7 @@ function rowsText(f,arr){return arr.filter(r=>r&&Object.values(r).some(Boolean))
 function genericLines(sec,skip){const d=cur.d;let h="";(sec.f||[]).forEach(f=>{if(f.calc||!f.k||(skip&&skip.includes(f.k))||!visible(f))return;const v=d[f.k];
  if(f.t==="rows"){const L=rowsText(f,v||[]);if(L.length)h+=`<p><b>${esc(f.l)}:</b><br>${L.map((x,i)=>`${i+1} – ${esc(x.toUpperCase())}`).join("<br>")}</p>`;return}
  const t=valText(f,v);if(t)h+=B(esc(f.l)+":",esc(t).replace(/\n/g,"<br>"));});return h}
-function pageFicha(){if(AREA()!=="Previdenciário")return pageFichaOutra();const d=cur.d;const age=ageAt(d.nascimento,d.kit_data||d.dataAtend);let h=`<h1>FICHA DE ATENDIMENTO</h1>`;
+function pageFicha(){if(MOD())return pageFichaModelo();if(AREA()!=="Previdenciário")return pageFichaOutra();const d=cur.d;const age=ageAt(d.nascimento,d.kit_data||d.dataAtend);let h=`<h1>FICHA DE ATENDIMENTO</h1>`;
  h+=`<p>${qual({tel:true})}.</p>`;
  h+=`<p>Requer que o escritório ${esc(OFFICE.curto)} ingresse com Requerimento Administrativo e/ou Ação Previdenciária de ${pedidoHTML()}.</p><p></p>`;
  h+=B("Idade:",age!=null?age+" anos.":PH("DATA DE NASCIMENTO"));
@@ -1411,7 +1536,7 @@ function pageTermo(){const d=cur.d;const t=d.kit_tutela;const x=v=>t===v?"( X )"
  <p class="c" style="text-align:center"><b>${g("Sim")} SIM</b>&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;<b>${g("Não")} NÃO</b></p>
  <p>Declaro ter pleno conhecimento dos demais itens do contrato.</p><p>E por estar ciente e concordar com o acima declarado, assino o presente.</p>
  <p>${localData()}</p>${sig1()}`}
-const PAGES={ficha:pageFicha,entrevista:pageEntrevista,procSeg:pageProcSeg,reqSeg:pageReqSeg,contrato:()=>AREA()==="Previdenciário"?pageContrato():pageContratoOutra(),procuracao:()=>AREA()==="Previdenciário"?pageProcuracao():pageProcOutra(),hipo:pageHipo,resid:pageResid,procInss:pageProcInss,termo:pageTermo};
+const PAGES={ficha:pageFicha,entrevista:pageEntrevista,procSeg:pageProcSeg,reqSeg:pageReqSeg,contrato:()=>MOD()?pageContratoModelo():AREA()==="Previdenciário"?pageContrato():pageContratoOutra(),procuracao:()=>MOD()?pageProcModelo():AREA()==="Previdenciário"?pageProcuracao():pageProcOutra(),hipo:pageHipo,resid:pageResid,procInss:pageProcInss,termo:pageTermo};
 function kitSelected(){const sel=Array.isArray(cur.d.kit_docs)?cur.d.kit_docs:FIELD.kit_docs.def;return kitDaArea().filter(x=>sel.includes(x.l)||(x.k==="procuracao"&&sel.includes("Procuração judicial (+ honorários e insuficiência)")))}
 function preview(){if(!cur)return;const s=kitSelected();$("#prevBody").innerHTML=s.length?s.map(x=>`<div class="paper"><div style="text-align:center;margin:-16px 0 16px"><img src="${LOGO_DOC}" alt="Buss &amp; Hackbarth Advogados" style="width:106px;height:auto"></div>${PAGES[x.k]()}</div>`).join(""):`<div class="paper"><p>Nenhum documento marcado em "Documentos para assinatura".</p></div>`;$("#prev").hidden=false;$("#prevBody").scrollTop=0}
 /* ---------- exportação Word (.docx) e PDF ---------- */
