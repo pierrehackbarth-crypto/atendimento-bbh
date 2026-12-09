@@ -24,6 +24,7 @@ from .ficha_api import router as ficha_router
 from .admin_api import router as admin_router
 from .prazos_api import router as prazos_router
 from .financeiro_api import router as financeiro_router
+from .peticoes_api import router as peticoes_router
 
 
 logging.basicConfig(level=logging.INFO, format="%(asctime)s %(levelname)s %(name)s %(message)s")
@@ -66,6 +67,12 @@ async def security_headers(request: Request, call_next):
         resp.headers["Content-Security-Policy"] = (
             "default-src 'self'; img-src 'self' data: blob:; style-src 'self' 'unsafe-inline' https://fonts.googleapis.com; "
             "font-src 'self' data: https://fonts.gstatic.com; script-src 'self'; connect-src 'self'; "
+            "frame-ancestors 'none'; form-action 'self'; base-uri 'none'")
+    elif request.url.path.startswith("/peticoes"):
+        # módulo azul (Petições Iniciais): scripts daqui mesmo; o leitor de PDF usa um worker (blob)
+        resp.headers["Content-Security-Policy"] = (
+            "default-src 'self'; img-src 'self' data: blob:; style-src 'self' 'unsafe-inline'; "
+            "script-src 'self'; worker-src 'self' blob:; connect-src 'self'; "
             "frame-ancestors 'none'; form-action 'self'; base-uri 'none'")
     elif request.url.path.startswith("/ficha"):
         # a ficha usa scripts embutidos, fontes do Google e a consulta pública de CEP
@@ -536,6 +543,7 @@ app.include_router(ficha_router)
 app.include_router(admin_router)
 app.include_router(prazos_router)
 app.include_router(financeiro_router)
+app.include_router(peticoes_router)
 app.mount("/static", StaticFiles(directory=STATIC), name="static")
 
 
@@ -630,6 +638,37 @@ def financeiro_page(request: Request, db=Depends(get_db)):
 
 
 app.mount("/financeiro/web", StaticFiles(directory=os.path.join(FIN_DIR, "web")), name="financeiro_web")
+
+
+PET_DIR = os.path.join(STATIC, "peticoes")
+
+
+@app.get("/peticoes")
+def peticoes_redirect():
+    from fastapi.responses import RedirectResponse
+    return RedirectResponse("/peticoes/", status_code=307)
+
+
+@app.get("/peticoes/")
+def peticoes_page(request: Request, db=Depends(get_db)):
+    """Módulo azul (Petições Iniciais). Só depois do login no THANOS e com a permissão do módulo."""
+    from .security import optional_user
+    from .permissions import has
+    from fastapi.responses import RedirectResponse, HTMLResponse
+    u = optional_user(request, db)
+    if not u:
+        return RedirectResponse("/?next=/peticoes/", status_code=303)
+    if not has(u, "peticoes"):
+        return HTMLResponse(
+            '<!doctype html><meta charset="utf-8"><title>THANOS – Petições Iniciais</title>'
+            '<body style="font-family:system-ui,sans-serif;max-width:560px;margin:60px auto;padding:0 16px;line-height:1.5">'
+            '<h1 style="font-size:20px">Petições Iniciais</h1><p>Seu usuário ainda não tem acesso às Petições Iniciais. '
+            'Peça ao administrador para liberar em Usuários, no THANOS.</p><p><a href="/">Voltar ao THANOS</a></p>',
+            status_code=403, headers={"Cache-Control": "no-store"})
+    return FileResponse(os.path.join(PET_DIR, "index.html"), headers={"Cache-Control": "no-store"})
+
+
+app.mount("/peticoes/web", StaticFiles(directory=PET_DIR), name="peticoes_web")
 
 
 @app.get("/usuarios")

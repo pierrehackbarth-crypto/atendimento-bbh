@@ -33,11 +33,14 @@ PERMS = {
     "financeiro": ("Abrir o RPV Bancos", "Ver os levantamentos de RPV, os pedidos ao BB e à Caixa, a contabilidade e baixar os PDFs"),
     "financeiro_importar": ("Importar meses", "Importar o pacote do mês gerado pelo GERAR RPV BANCOS (substitui o mês, se já existir)"),
     "financeiro_editar": ("Conferir e ajustar", "Marcar levantamentos como conferidos e ajustar valores, IR e observações da contabilidade"),
+    # módulo azul – Petições Iniciais
+    "peticoes": ("Abrir as Petições Iniciais", "Montar petições iniciais a partir da ficha e dos documentos do cliente e baixar o Word"),
 }
 
 # em que módulo do THANOS cada permissão aparece na tela de usuários
 GRUPO = {k: ("Controle de Prazos (joia amarela)" if k.startswith("prazos") else
-            "Financeiro (joia verde)" if k.startswith("financeiro") else "Atendimento (joia vermelha)") for k in PERMS}
+            "Financeiro (joia verde)" if k.startswith("financeiro") else
+            "Petições Iniciais (joia azul)" if k.startswith("peticoes") else "Atendimento (joia vermelha)") for k in PERMS}
 # padrão do sistema de prazos antigo: todos veem e exportam; o resto o administrador libera pessoa por pessoa
 _PRAZOS_PADRAO = {k: k in ("prazos", "prazos_exportar") for k in PERMS if k.startswith("prazos")}
 # financeiro: dados de honorários e contas do escritório; fechado por padrão, o administrador libera pessoa por pessoa
