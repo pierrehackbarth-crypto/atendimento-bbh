@@ -295,8 +295,7 @@ const SECTIONS=[
  {id:"m_irpf",t:"Isenção de IRPF e verbas acumuladas",spec:"m_irpf",f:[
   {k:"irpf_tipo",l:"Pedido",t:"select",o:["Isenção do IR mensal","Isenção do IR mensal e restituição das verbas acumuladas","Restituição do IR sobre verbas acumuladas"],def:"Isenção do IR mensal",w:"w4"},
   {k:"irpf_relato",l:"Moléstia grave / doença do laudo (sai na ficha)",t:"textarea",w:"full"}]},
- {id:"cad",drop:"pessoal",t:"Cadastro do cliente",f:[
-  {calc:"ler_pessoal"},
+ {id:"cad",t:"Cadastro do cliente",f:[
   {k:"nome",l:"Nome completo",w:"w4",note:"Digite 3 letras para buscar na base de clientes"},
   {k:"cpf",l:"CPF",mono:1,ph:"000.000.000-00",mask:"cpf"},
   {calc:"base"},
