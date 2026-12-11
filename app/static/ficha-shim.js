@@ -23,7 +23,7 @@
     if (r.status === 403) { let d = "Sem permissão"; try { d = (await r.clone().json()).detail || d; } catch (_) {} throw err("permission_denied", d); }
     if (r.status === 413) throw err("too_large", "Arquivo grande demais");
     if (r.status === 429) throw err("rate_limited", "Limite atingido");
-    if (!r.ok) throw err(r.status >= 500 ? "unavailable" : "invalid_argument", "Erro " + r.status);
+    if (!r.ok) { let d = "Erro " + r.status; try { d = (await r.clone().json()).detail || d; } catch (_) {} throw err(r.status >= 500 ? "unavailable" : "invalid_argument", d); }
     return r;
   }
 
@@ -125,8 +125,7 @@
   const mcp = {
     async callTool(server, tool, input) {
       if (server !== "Tramitação Inteligente") throw err("server_not_connected", "Indisponível no servidor do escritório");
-      const r = await api(`/api/ficha/tramitacao/${enc(tool)}`, { method: "POST", json: input || {} }).catch(e => {
-        if (e.code === "invalid_argument" || e.code === "permission_denied") e.code = "server_not_connected"; throw e; });
+      const r = await api(`/api/ficha/tramitacao/${enc(tool)}`, { method: "POST", json: input || {} });
       return { payload: await r.json() };
     },
   };
@@ -138,7 +137,7 @@
     if (!P.fichas_excluir) hide.push("#excluirBtn");
     if (!P.lixeira) hide.push("#lixeiraBtn");
     if (!P.backup) hide.push("#backupBtn", "#importBtn");
-    if (!P.tramitacao) hide.push('[data-act="tramBuscar"]', "#tramNote");
+    if (!P.tramitacao) hide.push('[data-act="tramBuscar"]', "#tramNote", '[data-act="tespTram"]');
     const css = document.createElement("style");
     // a tela "Usuários" da ficha é a do claude.ai; aqui vale a do servidor (/usuarios)
     hide.push("#usuariosBtn");
