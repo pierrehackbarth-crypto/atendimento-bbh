@@ -107,7 +107,7 @@ main{padding-block:8px 64px}
 .tribhead{font-size:11px;letter-spacing:.09em;text-transform:uppercase;font-weight:700;color:var(--muted);padding:8px 0 6px;display:flex;gap:8px;align-items:center}
 .tribhead::after{content:"";flex:1;height:1px;background:var(--line)}
 .table{background:var(--surface);border:1px solid var(--line);border-radius:10px;overflow:hidden}
-.row{display:grid;grid-template-columns:6px 210px minmax(0,1.25fr) minmax(0,1fr) 150px minmax(170px,1.1fr) auto 34px;align-items:center;gap:0 14px;border-top:1px solid var(--line);padding-right:8px;min-height:58px}
+.row{display:grid;grid-template-columns:6px 210px minmax(0,1.25fr) minmax(0,1fr) 150px minmax(170px,1.1fr) auto auto;align-items:center;gap:0 14px;border-top:1px solid var(--line);padding-right:8px;min-height:58px}
 .row:first-child{border-top:0}
 .row .stripe{align-self:stretch;background:transparent;border-right:1px dashed var(--line-strong)}
 .row.e1 .stripe{background:var(--eq1);border:0} .row.e2 .stripe{background:var(--eq2-stripe);border:0}
@@ -182,6 +182,11 @@ select.resp.auto{font-style:italic;border-style:dashed}
 .row.done .done-t{color:var(--ok);border-color:var(--ok);background:var(--ok-soft)}
 .more{border:0;background:transparent;color:var(--muted);width:30px;height:30px;border-radius:6px;display:inline-flex;align-items:center;justify-content:center}
 .more:hover{background:var(--surface-2);color:var(--fg)}
+.c-more{display:flex;align-items:center;gap:2px}
+.ico{border:1px solid transparent;background:transparent;color:var(--faint);width:30px;height:30px;border-radius:6px;display:inline-flex;align-items:center;justify-content:center}
+.ico:hover{background:var(--surface-2);color:var(--fg)}
+.ico svg{width:17px;height:17px}
+.ico.ok[aria-pressed="true"]{color:var(--ok);background:var(--ok-soft);border-color:var(--ok)}
 .more svg{width:16px;height:16px;transition:transform .15s}
 .row[aria-expanded="true"] .more svg{transform:rotate(180deg)}
 .detail{grid-column:2 / -1;display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:10px 18px;padding:4px 0 14px;font-size:12.5px}
@@ -249,7 +254,7 @@ dialog::backdrop{background:rgba(20,18,14,.45)}
 
 @media (max-width:1180px){
   .summary{grid-template-columns:repeat(4,minmax(0,1fr))}
-  .row{grid-template-columns:6px 190px minmax(0,1fr) minmax(0,1fr) auto 34px;grid-template-areas:"s p m c q x" "s e e v v v"}
+  .row{grid-template-columns:6px 190px minmax(0,1fr) minmax(0,1fr) auto auto;grid-template-areas:"s p m c q x" "s e e v v v"}
   .row .stripe{grid-area:s}.c-proc{grid-area:p}.c-main{grid-area:m}.c-cls{grid-area:c}.c-eq{grid-area:q}.c-more{grid-area:x}
   .c-ev{grid-area:e;padding-top:0}.c-prov{grid-area:v;padding-bottom:10px}
   .detail{grid-column:2 / -1}
@@ -1213,6 +1218,7 @@ function dueLabel(final){
 
 const ICON_COPY = '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><rect x="9" y="9" width="12" height="12" rx="2"/><path d="M5 15V5a2 2 0 0 1 2-2h10"/></svg>';
 const ICON_EXT = '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M14 4h6v6"/><path d="M20 4 10 14"/><path d="M18 14v5a1 1 0 0 1-1 1H5a1 1 0 0 1-1-1V7a1 1 0 0 1 1-1h5"/></svg>';
+const ICON_CHECK = '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round"><path d="M20 6 9 17l-5-5"/></svg>';
 const ICON_CHEV = '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="m6 9 6 6 6-6"/></svg>';
 
 function rowHTML(it){
@@ -1258,7 +1264,7 @@ function rowHTML(it){
     <div class="c-ev">${ev}</div>
     <div class="c-prov"><div class="provw"><input class="prov" data-act="prov" data-k="${key}" ${pode("editar",it)?"":"readonly"} title="${esc(pode("editar",it)?(it.prov||""):"Prazo da outra equipe")}" value="${esc(it.prov||"")}" placeholder="Providência…" aria-label="Providência" autocomplete="off"><button type="button" class="provbtn" data-pb="${key}" aria-label="Abrir providência" title="Ver o texto completo">${ICON_CHEV}</button></div></div>
     <div class="c-eq"><div class="eqt${it.eqAuto?" auto":""}" role="group" aria-label="Equipe" title="${it.eqAuto?"Sugestão automática — clique para confirmar":""}"><button type="button" class="b2" data-act="eq" ${pode("equipe",it)?"":"disabled"} data-v="2" data-k="${key}" aria-pressed="${it.eq===2}" title="${esc(nomeEq(2))}">${esc(curto(2))}</button><button type="button" class="b1" data-act="eq" ${pode("equipe",it)?"":"disabled"} data-v="1" data-k="${key}" aria-pressed="${it.eq===1}" title="${esc(nomeEq(1))}">${esc(curto(1))}</button></div>${respHTML(it, key)}</div>
-    <div class="c-more"><button type="button" class="more" data-act="open" data-k="${key}" aria-label="Detalhes">${ICON_CHEV}</button></div>
+    <div class="c-more">${pode("baixa",it) ? `<button type="button" class="ico ok" data-act="st2" data-k="${key}" aria-pressed="${done}" aria-label="${done ? "Cumprido – clique para reabrir" : "Marcar como cumprido"}" title="${done ? "Cumprido – clique para reabrir" : "Marcar como cumprido"}">${ICON_CHECK}</button>` : ""}<button type="button" class="more" data-act="open" data-k="${key}" aria-label="Detalhes">${ICON_CHEV}</button></div>
     ${det}
   </div>`;
 }
