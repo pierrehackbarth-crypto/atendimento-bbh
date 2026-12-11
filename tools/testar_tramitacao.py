@@ -1,29 +1,26 @@
-"""Diagnóstico da ligação com o Tramitação Inteligente (não mostra a chave).
+"""Diagnóstico da ligação com o Tramitação Inteligente (não mostra tokens).
 
 Uso, na pasta ~/THANOS-Atendimento:  .venv/bin/python tools/testar_tramitacao.py
-Mostra, para cada forma de enviar a chave, o que o Tramitação respondeu. Pode copiar o resultado no chat.
 """
-import json, os, sys, urllib.error, urllib.request
+import os, sys
 
 sys.path.insert(0, os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
 from app.config import get_settings  # noqa: E402
-from app.tramitacao import ESTILOS, INIT, USER_AGENT, _auth  # noqa: E402
+from app import tramitacao as t  # noqa: E402
 
 s = get_settings()
-key = (s.tramitacao_api_key or "").strip()
-print("URL:", s.tramitacao_mcp_url)
-print("Chave no .env:", f"sim ({len(key)} caracteres, começa com '{key[:3]}…')" if key else "NÃO")
-if not key:
-    sys.exit(1)
-for estilo in ESTILOS:
-    h = {"Content-Type": "application/json", "Accept": "application/json, text/event-stream", "MCP-Protocol-Version": "2025-06-18", "User-Agent": USER_AGENT}
-    h.update(_auth(estilo, key))
-    req = urllib.request.Request(s.tramitacao_mcp_url, data=json.dumps(INIT).encode(), headers=h, method="POST")
+print("Conector:", s.tramitacao_mcp_url)
+try:
+    rm, asm = t._metadados()
+    print("Login do Tramitação encontrado:", asm.get("authorization_endpoint"))
+    print("Registro de aplicativo:", "sim" if asm.get("registration_endpoint") else "NÃO")
+except t.TramErro as e:
+    print("Metadados de login: FALHOU –", e)
+e = t.estado()
+print("Conectado:", "sim" + (f" (por {e['por']} em {e['desde']})" if e.get("por") else "") if e["conectado"] else "não – conecte em Usuários › Tramitação Inteligente")
+if e["conectado"]:
     try:
-        with urllib.request.urlopen(req, timeout=20) as r:
-            print(f"{estilo:10s} -> {r.status} OK")
-    except urllib.error.HTTPError as e:
-        corpo = e.read(300).decode("utf-8", "replace").replace(key, "***").replace("\n", " ")
-        print(f"{estilo:10s} -> {e.code} | WWW-Authenticate: {e.headers.get('WWW-Authenticate', '-')} | {corpo}")
-    except Exception as e:  # noqa: BLE001
-        print(f"{estilo:10s} -> falhou: {type(e).__name__}")
+        r = t.chamar("spreadsheets", {"command": "list", "limit": 1})
+        print("Consulta de teste: OK" if isinstance(r, dict) else "Consulta de teste: resposta inesperada")
+    except t.TramErro as x:
+        print("Consulta de teste: FALHOU –", x)

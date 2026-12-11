@@ -17,8 +17,9 @@ class Settings(BaseSettings):
     max_attachments_per_attendance: int = 15
     temp_audio_ttl_hours: int = 72
     max_ai_calls_per_user_per_day: int = 200
-    # Tramitação Inteligente (consultas da ficha); a chave fica só aqui no .env do servidor
-    tramitacao_api_key: str = ""
+    # Tramitação Inteligente (consultas da ficha): login OAuth feito pelo administrador; tokens criptografados aqui
+    tramitacao_tokens_file: str = "./data/tramitacao.json"
+    public_url: str = ""  # opcional: endereço público do THANOS (ex.: https://thanos.xxx.ts.net), para o retorno do login
     tramitacao_mcp_url: str = "https://planilha.tramitacaointeligente.com.br/mcp"
 
     database_url: str = "sqlite:///./data/atendimento.db"

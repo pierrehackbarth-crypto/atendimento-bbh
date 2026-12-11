@@ -45,14 +45,6 @@ if grep -q '^OPENAI_ANALYSIS_MODEL=$' .env; then
   read -r -p "Modelo de análise da OpenAI (o mesmo do .env do Windows; Enter para preencher depois): " MODELO
   [ -n "$MODELO" ] && sed -i "s|^OPENAI_ANALYSIS_MODEL=.*|OPENAI_ANALYSIS_MODEL=${MODELO}|" .env
 fi
-grep -q '^TRAMITACAO_API_KEY=' .env || printf '\n# Tramitação Inteligente (consultas da ficha)\nTRAMITACAO_API_KEY=\n' >> .env
-if grep -q '^TRAMITACAO_API_KEY=$' .env; then
-  echo "Cole a chave de API do Tramitação Inteligente e tecle Enter. Ela não aparece na tela."
-  echo "Se não tiver agora, só tecle Enter: depois rode de novo este instalador."
-  read -r -s CHAVE; echo
-  [ -n "$CHAVE" ] && CHAVE="$CHAVE" .venv/bin/python -c 'import os,re;p=".env";s=open(p).read();open(p,"w").write(re.sub(r"(?m)^TRAMITACAO_API_KEY=.*$",lambda m:"TRAMITACAO_API_KEY="+os.environ["CHAVE"].strip(),s))'
-  unset CHAVE
-fi
 echo "ok"
 
 passo "4/7  Banco de dados"

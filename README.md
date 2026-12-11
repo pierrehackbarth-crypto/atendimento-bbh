@@ -163,7 +163,7 @@ A ficha de atendimento (que antes rodava só no claude.ai) agora roda neste serv
 - **IA:** resumo e leitura de documentos usam a OpenAI pelo servidor (`OPENAI_ANALYSIS_MODEL`).
 - **Bibliotecas** (Word, PDF, Excel, leitura de PDF): servidas pelo próprio servidor (`app/static/ficha/vendor`), sem CDN.
 - **CEP:** base local em `app/static/ficha/cep` + consulta pública ViaCEP/BrasilAPI.
-- **Tramitação Inteligente:** a ficha consulta pelo servidor (somente leitura: cliente por CPF, cadastro, processos e Análises de Atividade Especial). Gere uma chave de API no Tramitação, coloque em `TRAMITACAO_API_KEY=` no `.env` e reinicie o serviço (`sudo systemctl restart thanos`). Sem a chave, os botões avisam que o Tramitação não está ligado no servidor.
+- **Tramitação Inteligente:** a ficha consulta pelo servidor (somente leitura: cliente por CPF, cadastro, processos e Análises de Atividade Especial). O administrador conecta uma vez em Usuários › Tramitação Inteligente › Conectar (login OAuth do Tramitação; a chave de API não vale no conector). Os tokens ficam criptografados em `data/tramitacao.json` e são renovados sozinhos. Diagnóstico: `.venv/bin/python tools/testar_tramitacao.py`.
 - Como funciona: `app/static/ficha-shim.js` atende os pedidos da ficha (`window.claude.use(...)`) com as rotas `/api/ficha/...` (`app/ficha_api.py`). O arquivo da ficha (`app/static/ficha/index.html`) é o mesmo do claude.ai.
 
 Permissões: todos os usuários ativos leem e gravam as fichas; excluir definitivamente da lixeira e gravar a base de clientes só o administrador.

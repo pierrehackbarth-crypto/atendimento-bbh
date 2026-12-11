@@ -3,7 +3,7 @@
 const $ = s => document.querySelector(s);
 const esc = s => String(s ?? "").replace(/[&<>"']/g, c => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" }[c]));
 const PAPEL = { admin: "Administrador", advogado: "Advogado(a)", assistente: "Assistente/estagiário(a)" };
-let CSRF = "", ME = null, CAT = null, USERS = [];
+let CSRF = "", ME = null, CAT = null, USERS = [], TRAM = null;
 
 function toast(m) { const t = $("#toast"); t.textContent = m; t.hidden = false; clearTimeout(toast.t); toast.t = setTimeout(() => t.hidden = true, 3500); }
 async function api(path, opt = {}) {
@@ -42,6 +42,12 @@ function render() {
     <div id="n_perms">${permBoxes("n", CAT.defaults.advogado, false)}</div>
     <button class="btn pri">Cadastrar</button></form>
   </section>
+  <section class="card" id="tramCard"><h2>Tramitação Inteligente</h2>
+    <p class="muted">A ficha consulta o Tramitação pelo servidor (só leitura: cliente por CPF, processos e análises). Conecte uma vez com o seu usuário do Tramitação; o servidor renova a conexão sozinho.</p>
+    ${TRAM && TRAM.conectado
+      ? `<p>✅ Conectado${TRAM.por ? " por " + esc(TRAM.por) : ""}${TRAM.desde ? " em " + esc(TRAM.desde) : ""}.</p><a class="btn" href="/api/admin/tramitacao/conectar">Conectar de novo</a> <button class="btn" type="button" id="tramSair">Desconectar</button>`
+      : `<p>Ainda não conectado.</p><a class="btn pri" href="/api/admin/tramitacao/conectar">Conectar Tramitação</a>`}
+  </section>
   <h2>Usuários (${USERS.length})</h2>
   <div class="ulist">${USERS.map(card).join("")}</div>`;
   $("#n_role").onchange = () => { $("#n_perms").innerHTML = permBoxes("n", CAT.defaults[$("#n_role").value], $("#n_role").value === "admin"); };
@@ -51,6 +57,7 @@ function render() {
         password: $("#n_pw").value, prazos_equipe: eqVal("n_eq"), perms: $("#n_role").value === "admin" ? null : readPerms($("#n_perms")) } });
       toast("Usuário cadastrado"); await load();
     } catch (err) { toast(err.message); } };
+  const ts = $("#tramSair"); if (ts) ts.onclick = async () => { try { await api("/api/admin/tramitacao/desconectar", { method: "POST" }); toast("Tramitação desconectado"); await load(); } catch (err) { toast(err.message); } };
   document.querySelectorAll("[data-act]").forEach(b => b.onclick = () => act(b.dataset.act, b.dataset.id));
   document.querySelectorAll("select[data-role]").forEach(s => s.onchange = () => {
     const box = document.querySelector(`#c_${s.dataset.role} .permbox`);
@@ -96,11 +103,13 @@ async function act(a, id) {
   } catch (err) { toast(err.message); }
 }
 
-async function load() { USERS = await api("/api/admin/users"); render(); }
+async function load() { USERS = await api("/api/admin/users"); TRAM = await api("/api/admin/tramitacao").catch(() => null); render(); }
 (async () => {
   try {
     const m = await api("/api/me"); ME = m.user; CSRF = m.csrf;
     if (ME.role !== "admin") { $("#view").innerHTML = `<div class="card"><h2>Somente o administrador</h2><p>Esta tela é restrita ao administrador do sistema.</p></div>`; return; }
     CAT = await api("/api/admin/permissions"); await load();
+    const tq = new URLSearchParams(location.search).get("tram");
+    if (tq) { toast(tq === "ok" ? "Tramitação conectado" : tq); history.replaceState(null, "", "/usuarios"); if (tq === "ok") $("#tramCard").scrollIntoView(); }
   } catch (e) { if (e.message !== "login") $("#view").innerHTML = `<div class="card">${esc(e.message)}</div>`; }
 })();
