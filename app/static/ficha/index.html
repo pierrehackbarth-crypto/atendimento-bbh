@@ -1055,8 +1055,7 @@ function renderEditor(){
  const secs=SECTIONS.filter(secVisible);
  if(secVistas){secs.forEach(s=>{if(s.spec&&!secVistas.has(s.id))secAberta[s.id]=true})}
  secVistas=new Set(secs.map(s=>s.id));
- const toc=secs.map(s=>`<a href="#" data-goto="${s.id}" class="${s.spec?"spec":""}">${esc(s.spec?AS_SHORT[s.spec]:s.t)}</a>`).join("");
- A.innerHTML=`<div class="wrap"><nav class="toc" aria-label="Seções da ficha">${toc}<a href="#" class="todas" data-todas="1">Abrir todas</a><a href="#" class="todas" data-todas="0" style="margin-left:0">Fechar todas</a></nav>${secs.map(sectionHTML).join("")}</div>`;
+ A.innerHTML=`<div class="wrap">${secs.map(sectionHTML).join("")}</div>`;
  updateCalcs();renderAlerts();renderDocs();renderAnexos();Object.keys(pend).forEach(t=>{if($("#rd_"+t))showPending(t)});
  A.querySelectorAll('input[data-mask="cpf"]').forEach(t=>marcaCpf(t,true));
 }
