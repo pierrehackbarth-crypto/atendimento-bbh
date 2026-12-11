@@ -1068,7 +1068,7 @@ function sectionHTML(s){
  else body=`<div class="grid">${s.f.map(fieldHTML).join("")}</div>`;
  const sub={assuntos:"marque um ou mais; cada pedido abre campos próprios",alertas:"gerados a partir do que foi preenchido – confira antes de agir",docs:"lista montada conforme os pedidos e seções marcados"}[s.id]||"";
  const fixa=s.id==="area",ab=fixa||!!secAberta[s.id];
- return`<section class="sec${s.spec?" spec":""}${ab?"":" fech"}" id="sec_${s.id}"${s.drop?` data-drop="${s.drop}"`:""}>${fixa?"<header>":`<header role="button" tabindex="0" aria-expanded="${ab}" data-sec="${s.id}">`}<h2>${esc(s.t)}</h2>${sub?`<small>${sub}</small>`:""}${s.drop?`<small class="drophint">⇩ arraste documentos aqui</small>`:""}${fixa?"":`<svg class="chev" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M6 9l6 6 6-6"/></svg>`}</header>${body}</section>`;
+ return`<section class="sec${s.spec?" spec":""}${ab?"":" fech"}" id="sec_${s.id}"${s.drop?` data-drop="${s.drop}"`:""}>${fixa?"<header>":`<header role="button" tabindex="0" aria-expanded="${ab}" data-sec="${s.id}">`}<h2>${esc(s.t)}</h2>${sub?`<small>${sub}</small>`:""}${fixa?"":`<svg class="chev" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M6 9l6 6 6-6"/></svg>`}</header>${body}</section>`;
 }
 function refreshShows(){
  SECTIONS.forEach(s=>(s.f||[]).forEach(f=>{if(!f.show)return;const el=document.querySelector(`[data-fk="${f.k}"]`);if(el)el.hidden=!visible(f)}));
