@@ -7,7 +7,7 @@ import json, os, sys, urllib.error, urllib.request
 
 sys.path.insert(0, os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
 from app.config import get_settings  # noqa: E402
-from app.tramitacao import ESTILOS, INIT, _auth  # noqa: E402
+from app.tramitacao import ESTILOS, INIT, USER_AGENT, _auth  # noqa: E402
 
 s = get_settings()
 key = (s.tramitacao_api_key or "").strip()
@@ -16,7 +16,7 @@ print("Chave no .env:", f"sim ({len(key)} caracteres, começa com '{key[:3]}…'
 if not key:
     sys.exit(1)
 for estilo in ESTILOS:
-    h = {"Content-Type": "application/json", "Accept": "application/json, text/event-stream", "MCP-Protocol-Version": "2025-06-18"}
+    h = {"Content-Type": "application/json", "Accept": "application/json, text/event-stream", "MCP-Protocol-Version": "2025-06-18", "User-Agent": USER_AGENT}
     h.update(_auth(estilo, key))
     req = urllib.request.Request(s.tramitacao_mcp_url, data=json.dumps(INIT).encode(), headers=h, method="POST")
     try:

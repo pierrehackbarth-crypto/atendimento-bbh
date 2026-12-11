@@ -20,6 +20,8 @@ PERMITIDO = {
     "spreadsheets": {"list", "get"},
 }
 TIMEOUT = 25
+# sem um User-Agent próprio o firewall do Tramitação (Cloudflare, erro 1010) recusa o pedido
+USER_AGENT = "THANOS-Atendimento/1.0 (servidor do escritorio; Python)"
 
 
 class TramErro(Exception):
@@ -50,7 +52,7 @@ def _auth(estilo, key):
 
 def _post(url, key, body, sess=None, estilo=None):
     h = {"Content-Type": "application/json", "Accept": "application/json, text/event-stream",
-         "MCP-Protocol-Version": "2025-06-18"}
+         "MCP-Protocol-Version": "2025-06-18", "User-Agent": USER_AGENT}
     h.update(_auth(estilo or _sessao.get("estilo") or "bearer", key))
     if sess:
         h["Mcp-Session-Id"] = sess

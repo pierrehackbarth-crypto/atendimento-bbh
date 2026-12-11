@@ -12,6 +12,7 @@ class FakeMCP(BaseHTTPRequestHandler):
     def do_POST(self):
         body = json.loads(self.rfile.read(int(self.headers["Content-Length"])))
         CHAMADAS.append((self.headers.get("X-API-Key"), self.headers.get("Mcp-Session-Id"), body))
+        assert self.headers.get("User-Agent", "").startswith("THANOS-Atendimento/")
         if self.headers.get("X-API-Key") != "chave-teste":
             self.send_response(401); self.end_headers(); return
         if body.get("method") == "initialize":
