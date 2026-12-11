@@ -186,7 +186,9 @@ select.resp.auto{font-style:italic;border-style:dashed}
 .ico{border:1px solid transparent;background:transparent;color:var(--faint);width:30px;height:30px;border-radius:6px;display:inline-flex;align-items:center;justify-content:center}
 .ico:hover{background:var(--surface-2);color:var(--fg)}
 .ico svg{width:17px;height:17px}
-.ico.ok[aria-pressed="true"]{color:var(--ok);background:var(--ok-soft);border-color:var(--ok)}
+.ico.ok{color:var(--ok)}
+.ico.ok:hover{color:var(--ok);background:var(--ok-soft)}
+.ico.ok[aria-pressed="true"]{color:#fff;background:var(--ok);border-color:var(--ok)}
 .more svg{width:16px;height:16px;transition:transform .15s}
 .row[aria-expanded="true"] .more svg{transform:rotate(180deg)}
 .detail{grid-column:2 / -1;display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:10px 18px;padding:4px 0 14px;font-size:12.5px}
@@ -535,6 +537,12 @@ table.grid .z{color:var(--faint)}
       <h4>Dias sem expediente adicionais</h4>
       <p class="help">Usados no cálculo do prazo de embargos de declaração (5 dias úteis). Feriados nacionais, carnaval, semana santa, Lei 5.010/66 e o recesso de 20/12 a 20/01 já estão incluídos. Informe aqui suspensões e feriados locais, um por linha, no formato dd/mm/aaaa, opcionalmente seguido do tribunal (ex.: 15/04/2027 TJSC).</p>
       <textarea id="extrasTxt" style="width:100%;min-height:80px;border:1px solid var(--line-strong);border-radius:6px;padding:7px 9px;background:var(--surface);font-size:12.5px;font-family:var(--f-mono)" aria-label="Dias sem expediente adicionais"></textarea>
+      </div>
+      <div class="sec">
+      <h4>Suspensão de prazos por tribunal</h4>
+      <p class="help">Quando um tribunal suspende os prazos, informe o período: os dias úteis que faltavam voltam a correr depois do fim da suspensão. Se preferir, informe só a data inicial e quantos dias úteis prorrogar. Vale para os prazos desse tribunal que vencem a partir da data inicial; o prazo passa a mostrar a data prorrogada, e o detalhe mostra a data original do eproc. Use só enquanto o eproc ainda não tiver prorrogado o prazo, para não contar duas vezes.</p>
+      <div id="suspList" style="display:flex;flex-direction:column;gap:6px"></div>
+      <div style="margin-top:8px"><button class="btn" type="button" id="suspAdd">Adicionar suspensão</button></div>
       </div>
       <div class="sec" id="secApagar">
       <h4>Apagar prazos</h4>
@@ -973,7 +981,7 @@ const Store = {
         snap.docs.forEach(d => { const v = d.data(); if (v) next[d.id] = v; });
         S.dias = next; S.loaded = true; scheduleRender();
       }, err => { toast("Conexão com o banco interrompida. Recarregue a página."); S.mode = "erro"; setSync(); });
-      db.doc("config/geral").onSnapshot(s => { if (s.exists) { const v = s.data(); S.config = { regras: (v.regras && v.regras.length) ? v.regras : C.DEFAULT_REGRAS, regrasCampo: Array.isArray(v.regrasCampo) ? v.regrasCampo : C.DEFAULT_REGRAS_CAMPO, links: v.links || {}, comarcas: v.comarcas || {}, diasExtras: Array.isArray(v.diasExtras) ? v.diasExtras : [], nomes: Object.assign({ "1":"Equipe Beta", "2":"Equipe Alfa" }, v.nomes||{}) }; applyNames(); scheduleRender(); } }, ()=>{});
+      db.doc("config/geral").onSnapshot(s => { if (s.exists) { const v = s.data(); S.config = { regras: (v.regras && v.regras.length) ? v.regras : C.DEFAULT_REGRAS, regrasCampo: Array.isArray(v.regrasCampo) ? v.regrasCampo : C.DEFAULT_REGRAS_CAMPO, links: v.links || {}, comarcas: v.comarcas || {}, diasExtras: Array.isArray(v.diasExtras) ? v.diasExtras : [], suspensoes: Array.isArray(v.suspensoes) ? v.suspensoes : [], nomes: Object.assign({ "1":"Equipe Beta", "2":"Equipe Alfa" }, v.nomes||{}) }; applyNames(); scheduleRender(); } }, ()=>{});
     } else {
       S.mode = "local"; setSync();
       try { const v = JSON.parse(localStorage.getItem(LS_KEY)||"null"); if (v) { S.dias = v.dias||{}; if (v.config) S.config = Object.assign({}, S.config, v.config); } } catch(e){}
@@ -1066,7 +1074,7 @@ const Store = {
     else this.persistLocal();
   }
 };
-function normConfig(v){ return { regras: (v.regras && v.regras.length) ? v.regras : C.DEFAULT_REGRAS, regrasCampo: Array.isArray(v.regrasCampo) ? v.regrasCampo : C.DEFAULT_REGRAS_CAMPO, links: v.links || {}, comarcas: v.comarcas || {}, diasExtras: Array.isArray(v.diasExtras) ? v.diasExtras : [], pessoas: Array.isArray(v.pessoas) ? v.pessoas.filter(p => p && p.id && p.nome && (p.eq === 1 || p.eq === 2)) : [], nomes: Object.assign({ "1":"Equipe Beta", "2":"Equipe Alfa" }, v.nomes||{}) }; }
+function normConfig(v){ return { regras: (v.regras && v.regras.length) ? v.regras : C.DEFAULT_REGRAS, regrasCampo: Array.isArray(v.regrasCampo) ? v.regrasCampo : C.DEFAULT_REGRAS_CAMPO, links: v.links || {}, comarcas: v.comarcas || {}, diasExtras: Array.isArray(v.diasExtras) ? v.diasExtras : [], suspensoes: Array.isArray(v.suspensoes) ? v.suspensoes : [], pessoas: Array.isArray(v.pessoas) ? v.pessoas.filter(p => p && p.id && p.nome && (p.eq === 1 || p.eq === 2)) : [], nomes: Object.assign({ "1":"Equipe Beta", "2":"Equipe Alfa" }, v.nomes||{}) }; }
 function handleWriteErr(e){
   if (e && e.code === "silencioso") return;
   const code = e && e.code;
@@ -1082,12 +1090,30 @@ function setSync(){
   else if (S.mode === "erro") el.lastElementChild.textContent = Store.server ? "Sem conexão com o servidor" : "Sem conexão";
 }
 
+/* ---------- Suspensões de prazo por tribunal ----------
+   {trib, de, ate, dias}: com "dias", prorroga em tantos dias úteis os prazos do tribunal que vencem a partir de "de";
+   sem "dias", os dias úteis que faltavam a partir de "de" voltam a correr depois de "ate". */
+function suspensoes(){ return (S.config.suspensoes||[]).filter(x => x && x.trib && x.de && (x.ate ? x.ate >= x.de : +x.dias > 0)); }
+function extrasCom(trib){ const out = (S.config.diasExtras||[]).slice(); suspensoes().forEach(x => { if (x.trib === trib && x.ate) for (let d = x.de; d <= x.ate; d = addDays(d, 1)) out.push({ data: d, trib }); }); return out; }
+const ehUtil = (d, H) => { const w = new Date(d+"T12:00:00Z").getUTCDay(); return w > 0 && w < 6 && !H.has(d); };
+function prorroga(o){
+  let f = o.final, tot = 0;
+  for (const x of suspensoes()) {
+    if (x.trib !== o.trib || f < x.de || (x.ate && o.inicio && o.inicio > x.ate)) continue;
+    const H = C.calendario(o.trib, S.config.diasExtras);
+    let nf;
+    if (+x.dias > 0) nf = C.enesimoUtil(f, +x.dias, 1, H);
+    else { let r = 0; for (let d = x.de; d <= f; d = addDays(d, 1)) if (ehUtil(d, H)) r++; if (!r) continue; nf = C.enesimoUtil(x.ate, r, 1, H); }
+    if (nf && nf > f) { let n = 0; for (let d = addDays(f, 1); d <= nf; d = addDays(d, 1)) if (ehUtil(d, H)) n++; tot += n; f = nf; }
+  }
+  return tot ? { final: f, n: tot } : null;
+}
 /* ---------- Dados derivados ---------- */
 function allItems(){
   const out = [];
   for (const [d, day] of Object.entries(S.dias)) {
     if (!day || !day.items) continue;
-    for (const [id, it] of Object.entries(day.items)) if (it && it.proc) { const o = Object.assign({ id, final: d }, it); o.ed = C.prazoED(o, S.config.diasExtras); out.push(o); }
+    for (const [id, it] of Object.entries(day.items)) if (it && it.proc) { const o = Object.assign({ id, final: d }, it); o.dia = d; o.ed = C.prazoED(o, extrasCom(o.trib)); const pr = prorroga(o); if (pr) { o.finalOrig = d; o.final = pr.final; o.prorr = pr.n; } out.push(o); }
   }
   return out;
 }
@@ -1229,12 +1255,12 @@ function rowHTML(it){
     const t = today(), dd = it.ed.data < t ? -1 : it.ed.data === t ? 0 : Math.max(1, uteis(it.ed.data));
     const cf = it.ed.conferido ? "" : ` <span class="cf">· conferir</span>`;
     const tip = it.ed.conferido ? "Prazo de embargos de declaração (5 dias úteis), calculado com o mesmo calendário que reproduz o prazo final do eproc. Clique para marcar como analisado." : "O calendário não reproduziu o prazo final do eproc: esta é a data mais cedo possível. Confira no processo. Clique para marcar como analisado.";
-    if (it.edOk) edh = `<button type="button" class="edc ok" data-act="ed" ${pode("editar",it)?"":"disabled"} data-k="${esc(it.final)}|${esc(it.id)}" title="ED analisado. Clique para desfazer.">ED analisado</button>`;
-    else if (done || dd < 0) edh = `<button type="button" class="edc late" data-act="ed" ${pode("editar",it)?"":"disabled"} data-k="${esc(it.final)}|${esc(it.id)}" title="${esc(tip)}">ED encerrou ${esc(fmtDM(it.ed.data))}</button>`;
-    else edh = `<button type="button" class="edc ${dd===0?"today":dd<=2?"soon":""}" data-act="ed" ${pode("editar",it)?"":"disabled"} data-k="${esc(it.final)}|${esc(it.id)}" title="${esc(tip)}">${dd===0?"ED vence hoje":"ED até "+esc(fmtDM(it.ed.data))}${cf}</button>`;
+    if (it.edOk) edh = `<button type="button" class="edc ok" data-act="ed" ${pode("editar",it)?"":"disabled"} data-k="${esc(it.dia)}|${esc(it.id)}" title="ED analisado. Clique para desfazer.">ED analisado</button>`;
+    else if (done || dd < 0) edh = `<button type="button" class="edc late" data-act="ed" ${pode("editar",it)?"":"disabled"} data-k="${esc(it.dia)}|${esc(it.id)}" title="${esc(tip)}">ED encerrou ${esc(fmtDM(it.ed.data))}</button>`;
+    else edh = `<button type="button" class="edc ${dd===0?"today":dd<=2?"soon":""}" data-act="ed" ${pode("editar",it)?"":"disabled"} data-k="${esc(it.dia)}|${esc(it.id)}" title="${esc(tip)}">${dd===0?"ED vence hoje":"ED até "+esc(fmtDM(it.ed.data))}${cf}</button>`;
   }
   const ev = it.evento ? `<div class="t">${esc(it.tipo || "Intimação")}${it.dias ? ` · ${it.dias} dias` : ""}</div><div class="d">${it.inicio ? "início "+fmtDM(it.inicio) : ""}${it.envio ? (it.inicio?" · ":"")+"enviada "+fmtDM(it.envio.slice(0,10)) : ""}</div>${edh}` : `<div class="d">Sem dados da intimação</div>`;
-  const key = esc(it.final)+"|"+esc(it.id);
+  const key = esc(it.dia)+"|"+esc(it.id);
   const href = C.linkProcesso(it.proc, it.trib, S.config.links);
   let det = "";
   if (open) {
@@ -1244,7 +1270,7 @@ function rowHTML(it){
       <div><dt>Comarca / órgão</dt><dd>${esc(locName(it.proc))}${it.orgao ? " · "+esc(it.orgao) : ""}</dd></div>
       ${pessoa(it.resp) ? `<div><dt>Responsável</dt><dd>${esc(nomePessoa(it.resp))}${it.respAuto ? " (sugestão das regras)" : ""}</dd></div>` : ""}
       <div><dt>Polo do cliente</dt><dd>${esc(it.papel || "—")}</dd></div>
-      <div><dt>Final do prazo</dt><dd>${esc(fmtBR(it.final))} (${esc(weekday(it.final))})</dd></div>
+      <div><dt>Final do prazo</dt><dd>${esc(fmtBR(it.final))} (${esc(weekday(it.final))})${it.prorr ? `<br><span class="who">prorrogado ${it.prorr} ${it.prorr===1?"dia útil":"dias úteis"} por suspensão; no eproc: ${esc(fmtBR(it.finalOrig))}</span>` : ""}</dd></div>
       <div><dt>Classe</dt><dd>${esc(it.classe || "—")}</dd></div>
       <div><dt>Assunto</dt><dd>${esc(it.assunto || "—")}</dd></div>
       <div><dt>Parte contrária</dt><dd>${esc(it.contra || "—")}</dd></div>
@@ -1474,12 +1500,12 @@ function readFile(file){
       const vistos = new Set(lidos.map(it => it.id));
       /* a planilha analisada cobre só um intervalo de vencimentos: compara apenas dentro dele */
       const [pIni, pFim] = lidos.periodo || ["", ""];
-      const noPeriodo = (it) => !analisada || (it.final >= pIni && it.final <= pFim);
+      const noPeriodo = (it) => !analisada || (it.dia >= pIni && it.dia <= pFim);
       const sumidos = allItems().filter(it => (it.st||"pendente") === "pendente" && fontes.includes(fonte(it.trib)) && noPeriodo(it) && !vistos.has(it.id));
       const pendFonte = allItems().filter(it => (it.st||"pendente") === "pendente" && fontes.includes(fonte(it.trib))).length;
       const agora = new Date().toISOString();
       const baixas = {};
-      sumidos.forEach(it => { (baixas[it.final] = baixas[it.final] || {})[it.id] = { st:"cumprido", baixa: agora, at: agora, by: S.me || null }; });
+      sumidos.forEach(it => { (baixas[it.dia] = baixas[it.dia] || {})[it.id] = { st:"cumprido", baixa: agora, at: agora, by: S.me || null }; });
       pending = { byDay, baixas, nBaixas: sumidos.length };
       const days = Object.keys(byDay).sort();
       const nomesF = fontes.map(f => ({ JF:"JFSC", TRF4:"TRF4", TJ:"TJSC (1º e 2º grau)", TRF1:"TRF1" }[f] || f)).join(", ");
@@ -1538,7 +1564,7 @@ function apAtualizar(){
   const palavra = apModo === "tudo" ? "ZERAR" : "APAGAR";
   $("#apConfLbl").textContent = `Para confirmar, digite ${palavra}`;
   const sel = apSelecao();
-  const porDia = {}; sel.forEach(it => porDia[it.final] = (porDia[it.final] || 0) + 1);
+  const porDia = {}; sel.forEach(it => porDia[it.dia] = (porDia[it.dia] || 0) + 1);
   const dias = Object.keys(porDia).sort();
   const filtrado = apModo === "filtro" && !$("#apDe").value && !$("#apAte").value && $("#apEq").value === "all" && $("#apLoc").value === "all" && $("#apSt").value === "all";
   $("#apPrev").innerHTML = !sel.length ? `<div class="msg ok">Nenhum prazo corresponde a esta seleção.</div>`
@@ -1560,7 +1586,7 @@ $("#apConf").addEventListener("input", apAtualizar);
 $("#apOk").onclick = async () => {
   const sel = apSelecao(); if (!sel.length) return;
   const lote = {};
-  const porDia = {}; sel.forEach(it => (porDia[it.final] = porDia[it.final] || []).push(it.id));
+  const porDia = {}; sel.forEach(it => (porDia[it.dia] = porDia[it.dia] || []).push(it.id));
   for (const [d, ids] of Object.entries(porDia)) {
     const vivos = S.dias[d] ? Object.entries(S.dias[d].items).filter(([, v]) => v && v.proc).length : 0;
     lote[d] = ids.length >= vivos ? "*" : ids;
@@ -1623,6 +1649,7 @@ $("#btnRules").onclick = () => {
   $("#n1").value = nomeEq(1); $("#n2").value = nomeEq(2); $("#rulesMsg").innerHTML = "";
   draftP = (S.config.pessoas || []).map(p => ({ ...p })); drawPessoas();
   drawRules(); drawRC(); drawLinks(); drawLocs();
+  drawSusp(S.config.suspensoes || []);
   $("#extrasTxt").value = (S.config.diasExtras||[]).map(x => fmtBR(x.data) + (x.trib ? " " + x.trib : "")).join("\n");
   $("#dlgRules").showModal();
 };
@@ -1637,6 +1664,15 @@ $("#rcList").addEventListener("click", e => { const b = e.target.closest("button
   if (b.dataset.rx != null) { draftRC.splice(+b.dataset.rx,1); drawRC(); } else if (b.dataset.v != null) { const r = draftRC[+card.dataset.i]; r.eq = +b.dataset.v; if (!respValido(r, pessoasDoDraft())) delete r.resp; drawRC(); } });
 $("#rcAdd").onclick = () => { draftRC.push({ campo:"assunto", eq:1, intim:"qualquer", valores:[] }); drawRC(); const t = $$("#rcList textarea"); t[t.length-1].focus(); };
 $("#ruleAdd").onclick = () => { draft.push({ termo:"", eq:1 }); drawRules(); const ins = $$("#rules input"); ins[ins.length-1].focus(); };
+function suspRow(x){ x = x || {}; return `<div class="sr" style="display:grid;grid-template-columns:minmax(110px,150px) repeat(2,minmax(120px,150px)) minmax(90px,130px) 32px;gap:8px;align-items:end">
+  <div class="fg"><span class="lbl">Tribunal</span><select class="st" style="height:32px;border:1px solid var(--line-strong);border-radius:6px;background:var(--surface)"><option value=""></option>${C.TRIBUNAIS.filter(t => t !== "Outros").map(t => `<option${t===x.trib?" selected":""}>${esc(t)}</option>`).join("")}</select></div>
+  <div class="fg"><span class="lbl">De</span><input type="date" class="sd" value="${esc(x.de||"")}" style="height:32px"></div>
+  <div class="fg"><span class="lbl">Até</span><input type="date" class="sa" value="${esc(x.ate||"")}" style="height:32px"></div>
+  <div class="fg"><span class="lbl">Prorrogar (dias úteis)</span><input type="number" min="1" max="365" class="sn" value="${x.dias||""}" placeholder="automático" style="height:32px"></div>
+  <button type="button" class="linkdel" data-sdel title="Tirar esta suspensão" aria-label="Tirar esta suspensão">✕</button></div>`; }
+function drawSusp(list){ $("#suspList").innerHTML = list.length ? list.map(suspRow).join("") : suspRow(); }
+$("#suspAdd").onclick = () => $("#suspList").insertAdjacentHTML("beforeend", suspRow());
+$("#suspList").addEventListener("click", e => { const b = e.target.closest("[data-sdel]"); if (!b) return; b.closest(".sr").outerHTML = ""; if (!$("#suspList .sr")) drawSusp([]); });
 $("#ruleReset").onclick = () => { draft = C.DEFAULT_REGRAS.map(r => ({...r})); drawRules(); };
 $("#rulesSave").onclick = async () => {
   const links = {}; $$("#linksList input").forEach(i => { const v = i.value.trim(); if (v && v !== C.DEFAULT_LINKS[i.dataset.link]) links[i.dataset.link] = v; });
@@ -1651,7 +1687,13 @@ $("#rulesSave").onclick = async () => {
   });
   if (ruins.length) { $("#rulesMsg").innerHTML = `<div class="msg err">Não entendi estas linhas dos dias sem expediente: ${esc(ruins.join(", "))}. Use dd/mm/aaaa e, se quiser, um tribunal (JFSC, TRF4, TJSC, TJSC 2º Grau, TRF1).</div>`; return; }
   const lp = pessoasDoDraft();
-  const cfg = { diasExtras, pessoas: lp, regras: draft.filter(r => r.termo.trim()).map(r => { const o = { termo: r.termo.trim(), eq: r.eq||0 }; const rp = respValido(r, lp); if (rp) o.resp = rp; return o; }), regrasCampo: rcFromDraft(), links, comarcas,
+  const suspensoesN = []; let suspRuim = "";
+  $$("#suspList .sr").forEach(r => { const g = c => r.querySelector(c).value.trim(); const x = { trib: g(".st"), de: g(".sd"), ate: g(".sa"), dias: parseInt(g(".sn"), 10) || 0 };
+    if (!x.trib && !x.de && !x.ate && !x.dias) return;
+    if (!x.trib || !x.de || (!x.ate && !x.dias) || (x.ate && x.ate < x.de)) { suspRuim = "Cada suspensão precisa do tribunal, da data inicial e da data final ou do número de dias a prorrogar."; return; }
+    suspensoesN.push(x); });
+  if (suspRuim) { $("#rulesMsg").innerHTML = `<div class="msg err">${esc(suspRuim)}</div>`; return; }
+  const cfg = { diasExtras, suspensoes: suspensoesN, pessoas: lp, regras: draft.filter(r => r.termo.trim()).map(r => { const o = { termo: r.termo.trim(), eq: r.eq||0 }; const rp = respValido(r, lp); if (rp) o.resp = rp; return o; }), regrasCampo: rcFromDraft(), links, comarcas,
     nomes: { "1": $("#n1").value.trim() || "Equipe Beta", "2": $("#n2").value.trim() || "Equipe Alfa" } };
   try { await Store.saveConfig(cfg); $("#dlgRules").close(); toast("Configurações salvas"); } catch(e) { handleWriteErr(e); }
 };
@@ -1667,7 +1709,7 @@ $("#rulesApply").onclick = async () => {
     const atual = lp.find(p => p.id === it.resp);
     if (!it.resp || it.respAuto || !atual) { const nr = sg.resp && lp.find(p => p.id === sg.resp).eq === eqFinal ? sg.resp : ""; if (nr !== (it.resp || "")) { patch.resp = nr; patch.respAuto = !!nr; } }
     else if (atual.eq !== eqFinal) { patch.resp = ""; patch.respAuto = false; }
-    if (Object.keys(patch).length) { (byDay[it.final] = byDay[it.final] || {})[it.id] = patch; n++; }
+    if (Object.keys(patch).length) { (byDay[it.dia] = byDay[it.dia] || {})[it.id] = patch; n++; }
   });
   try { for (const [d, items] of Object.entries(byDay)) await Store.mergeDay(d, items, "regras"); $("#rulesMsg").innerHTML = `<div class="msg ok">${n} ${n===1?"prazo foi atualizado":"prazos foram atualizados"} pelas regras. Salve as configurações para manter as regras.</div>`; } catch(e) { handleWriteErr(e); }
 };

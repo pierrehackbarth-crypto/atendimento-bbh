@@ -68,7 +68,7 @@ def _limpa_config(c) -> dict:
         raise HTTPException(400, "Configuração inválida")
     if len(json.dumps(c)) > 1_000_000:
         raise HTTPException(413, "Configuração grande demais")
-    tipos = {"regras": list, "regrasCampo": list, "links": dict, "comarcas": dict, "diasExtras": list, "nomes": dict, "pessoas": list}
+    tipos = {"regras": list, "regrasCampo": list, "links": dict, "comarcas": dict, "diasExtras": list, "nomes": dict, "pessoas": list, "suspensoes": list}
     out = {}
     for k, t in tipos.items():
         v = c.get(k)
@@ -91,6 +91,25 @@ def _limpa_config(c) -> dict:
                 vistos.add(pid)
                 pessoas.append({"id": pid, "nome": nome, "eq": x["eq"]})
         out["pessoas"] = pessoas
+    if "suspensoes" in out:  # suspensão de prazos por tribunal: [{trib, de, ate?, dias?}]
+        dt = re.compile(r"^\d{4}-\d{2}-\d{2}$")
+        susp = []
+        for x in out["suspensoes"][:200]:
+            if not isinstance(x, dict):
+                continue
+            trib, de, ate = str(x.get("trib") or "").strip()[:40], str(x.get("de") or ""), str(x.get("ate") or "")
+            dias = x.get("dias")
+            if not trib or not dt.match(de):
+                continue
+            item = {"trib": trib, "de": de}
+            if ate and dt.match(ate) and ate >= de:
+                item["ate"] = ate
+            elif isinstance(dias, int) and not isinstance(dias, bool) and 0 < dias <= 365:
+                item["dias"] = dias
+            else:
+                continue
+            susp.append(item)
+        out["suspensoes"] = susp
     for k in ("comarcas", "nomes", "links"):
         if k in out:
             out[k] = {str(a)[:80]: str(b or "")[:500] for a, b in out[k].items()}
