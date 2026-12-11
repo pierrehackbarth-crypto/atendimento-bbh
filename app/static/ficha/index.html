@@ -460,7 +460,7 @@ const SECTIONS=[
   {k:"re_outros",l:"Outros dependentes",t:"textarea",w:"full"}
  ]},
  /* ---- seções comuns ---- */
- {id:"rural",drop:"rural",area:"Previdenciário",t:"Tempo rural",f:[
+ {id:"rural",area:"Previdenciário",t:"Tempo rural",f:[
   {k:"rur_tem",l:"Trabalhou na roça / atividade rural?",t:"sn",w:"w3"},
   {k:"rur_periodos",l:"Períodos rurais",t:"rows",w:"full",show:["rur_tem","Sim"],cols:[
     {k:"ini",l:"Início",t:"date",w:140},{k:"fim",l:"Fim",t:"date",w:140},{k:"local",l:"Local / propriedade"},
@@ -468,7 +468,6 @@ const SECTIONS=[
     {k:"provas",l:"Provas (início de prova material)"}]},
   {k:"rur_docs",l:"Documentos rurais (início de prova material)",t:"rows",w:"full",cols:[
     {k:"tipo",l:"Documento"},{k:"data",l:"Data / ano",w:110},{k:"titular",l:"Em nome de"},{k:"qualif",l:"Qualificação",w:130},{k:"obs",l:"Local / observação"}]},
-  {calc:"ler_rural"},
   {k:"rur_testemunhas",l:"Testemunhas (nome e contato)",t:"textarea",w:"full",show:["rur_tem","Sim"]},
   {k:"rur_obs",l:"Anotações",t:"textarea",w:"full",show:["rur_tem","Sim"],ph:"Família, cultura, tamanho da terra, se havia empregados, outras rendas do grupo…"}
  ]},
