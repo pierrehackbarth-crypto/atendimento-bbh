@@ -355,7 +355,7 @@ const SECTIONS=[
   {k:"benefAtual",l:"Qual benefício e valor",w:"w4",show:["recebeBenef","Sim"]},
   {k:"cnis",l:"CNIS / extrato previdenciário obtido?",t:"sn"},
   {k:"acessoMeuInss",l:"Cliente tem acesso ao Meu INSS (gov.br)?",t:"sn"},
-  {k:"nivelGovbr",l:"Nível da conta gov.br",t:"select",o:["Bronze","Prata","Ouro","Não sabe"],show:["acessoMeuInss","Sim"]}
+  {k:"senhaGovbr",l:"Senha do gov.br",mono:1,secret:1,show:["acessoMeuInss","Sim"],note:"Fica só na ficha; não sai no texto copiado nem nos documentos"}
  ]},
  /* ---- pedidos específicos ---- */
  {id:"atc",drop:"simul",t:"Aposentadoria por tempo de contribuição",spec:"atc",f:[
@@ -1027,7 +1027,7 @@ function fieldHTML(f){
     arr.map((r,i)=>`<tr>${f.cols.map(c=>`<td>${c.t==="select"?`<select data-row="${f.k}" data-i="${i}" data-c="${c.k}" aria-label="${esc(c.l)}"><option value=""></option>${c.o.map(o=>`<option${o===r[c.k]?" selected":""}>${esc(o)}</option>`).join("")}</select>`:`<input type="${c.t||"text"}" data-row="${f.k}" data-i="${i}" data-c="${c.k}" value="${esc(r[c.k]||"")}" aria-label="${esc(c.l)}">`}</td>`).join("")}<td><button type="button" class="rm" data-rm="${f.k}" data-i="${i}" title="Remover linha" aria-label="Remover linha">×</button></td></tr>`).join("")
    }</tbody></table></div><div><button type="button" class="btn add" data-add="${f.k}">+ Adicionar período</button></div>`;
    return`<div class="f full" data-fk="${f.k}"${hid}><span class="lb">${esc(f.l)}</span>${inner}</div>`}
-  default:inner=`<input id="${id}" type="${f.t||"text"}" data-k="${f.k}" value="${esc(v)}" class="${f.mono?"mono":""}" placeholder="${esc(f.ph||"")}"${f.mask?` data-mask="${f.mask}"`:""}${f.t==="number"?' step="any" inputmode="decimal"':""}>`;
+  default:inner=`<input id="${id}" type="${f.t||"text"}" data-k="${f.k}" value="${esc(v)}" class="${f.mono?"mono":""}" placeholder="${esc(f.ph||"")}"${f.mask?` data-mask="${f.mask}"`:""}${f.secret?' autocomplete="off" spellcheck="false"':""}${f.t==="number"?' step="any" inputmode="decimal"':""}>`;
  }
  const lab=(f.t==="sn"||f.t==="seg"||f.t==="checks")?`<span class="lb">${esc(f.l)}</span>`:`<label for="${id}">${esc(f.l)}</label>`;
  return`<div class="f${w}" data-fk="${f.k}"${hid}>${lab}${inner}${f.note?`<span class="note">${esc(f.note)}</span>`:""}</div>`;
@@ -1399,7 +1399,7 @@ function buildPlain(){
   if(s.special==="alertas"){const a=alerts();if(a.length){L.push("PONTOS DE ATENÇÃO");a.forEach(x=>L.push("• "+x.m.replace(/<[^>]+>/g,"")));L.push("")}return}
   if(s.special==="docs"){L.push("DOCUMENTOS A SOLICITAR");docGroups().forEach(([l,list])=>list.forEach(x=>L.push(`[${cur.docsOk[x]?"x":" "}] ${x}`)));if(d.docsExtra)L.push("Outros: "+d.docsExtra);L.push("");return}
   const lines=[];
-  s.f.forEach(f=>{if(f.calc||!visible(f)||f.k==="transcricao")return;const v=d[f.k];
+  s.f.forEach(f=>{if(f.calc||f.secret||!visible(f)||f.k==="transcricao")return;const v=d[f.k];
    if(f.t==="rows"){const arr=(v||[]).filter(r=>r&&Object.values(r).some(Boolean));if(arr.length){lines.push(f.l+":");arr.forEach((r,i)=>lines.push(`  ${i+1}. `+f.cols.map(c=>r[c.k]?`${c.l}: ${c.t==="date"?fmtD(r[c.k]):r[c.k]}`:"").filter(Boolean).join(" | ")))}return}
    const t=valText(f,v);if(t)lines.push(`${f.l}: ${t}`)});
   if(s.id==="cad"){const a=ageAt(d.nascimento);if(a!=null)lines.push("Idade: "+a+" anos")}
