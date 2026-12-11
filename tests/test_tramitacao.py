@@ -11,8 +11,8 @@ class FakeMCP(BaseHTTPRequestHandler):
 
     def do_POST(self):
         body = json.loads(self.rfile.read(int(self.headers["Content-Length"])))
-        CHAMADAS.append((self.headers.get("Authorization"), self.headers.get("Mcp-Session-Id"), body))
-        if self.headers.get("Authorization") != "Bearer chave-teste":
+        CHAMADAS.append((self.headers.get("X-API-Key"), self.headers.get("Mcp-Session-Id"), body))
+        if self.headers.get("X-API-Key") != "chave-teste":
             self.send_response(401); self.end_headers(); return
         if body.get("method") == "initialize":
             out = {"jsonrpc": "2.0", "id": body["id"], "result": {"protocolVersion": "2025-06-18", "capabilities": {}}}
@@ -39,7 +39,7 @@ def _liga(monkeypatch, srv, key="chave-teste"):
     from app.config import get_settings
     get_settings.cache_clear()
     from app import tramitacao
-    tramitacao._sessao["id"] = None
+    tramitacao._sessao.update(id=None, estilo=None)
 
 
 def test_sem_chave_avisa(ca, env):
@@ -56,6 +56,8 @@ def test_consulta_e_bloqueios(ca, env, monkeypatch):
         r = ca.post("/api/ficha/tramitacao/spreadsheets", json={"command": "list", "customer_id": 77, "kind": "analise_atividade_especial"})
         assert r.json()["args"]["customer_id"] == 77
         assert CHAMADAS[-1][1] == "s1"  # reaproveita a sessão MCP
+        from app import tramitacao
+        assert tramitacao._sessao["estilo"] == "x-api-key"  # descobriu como o Tramitação quer a chave
         # nada que grave
         assert ca.post("/api/ficha/tramitacao/customers", json={"command": "update", "id": 1}).status_code == 400
         assert ca.post("/api/ficha/tramitacao/publications", json={"command": "mark_all_treated"}).status_code == 400

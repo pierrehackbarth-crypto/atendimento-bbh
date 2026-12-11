@@ -36,12 +36,22 @@ def permitido(tool: str, args: dict) -> bool:
 
 
 _lock = threading.Lock()
-_sessao = {"id": None}
+_sessao = {"id": None, "estilo": None}
 
 
-def _post(url, key, body, sess=None):
+# formas de enviar a chave; a primeira que o Tramitação aceitar fica guardada
+ESTILOS = ("bearer", "token", "x-api-key", "api-key")
+
+
+def _auth(estilo, key):
+    return {"bearer": {"Authorization": f"Bearer {key}"}, "token": {"Authorization": f"Token {key}"},
+            "x-api-key": {"X-API-Key": key}, "api-key": {"Api-Key": key}}[estilo]
+
+
+def _post(url, key, body, sess=None, estilo=None):
     h = {"Content-Type": "application/json", "Accept": "application/json, text/event-stream",
-         "Authorization": f"Bearer {key}", "MCP-Protocol-Version": "2025-06-18"}
+         "MCP-Protocol-Version": "2025-06-18"}
+    h.update(_auth(estilo or _sessao.get("estilo") or "bearer", key))
     if sess:
         h["Mcp-Session-Id"] = sess
     req = urllib.request.Request(url, data=json.dumps(body).encode(), headers=h, method="POST")
@@ -51,7 +61,7 @@ def _post(url, key, body, sess=None):
             return r.headers.get("Mcp-Session-Id"), r.headers.get("Content-Type", ""), raw
     except urllib.error.HTTPError as e:
         if e.code in (401, 403):
-            raise TramErro(502, "O Tramitação recusou a chave de API do servidor (confira TRAMITACAO_API_KEY no .env).")
+            raise TramErro(401, "O Tramitação recusou a chave de API do servidor (confira TRAMITACAO_API_KEY no .env).")
         if e.code == 404 and sess:
             raise TramErro(404, "sessao")
         if e.code == 429:
@@ -79,9 +89,25 @@ def _msg(ctype, raw):
         return {}
 
 
+INIT = {"jsonrpc": "2.0", "id": 1, "method": "initialize", "params": {
+    "protocolVersion": "2025-06-18", "capabilities": {}, "clientInfo": {"name": "thanos-atendimento", "version": "1"}}}
+
+
 def _abrir(url, key):
-    sid, ct, raw = _post(url, key, {"jsonrpc": "2.0", "id": 1, "method": "initialize", "params": {
-        "protocolVersion": "2025-06-18", "capabilities": {}, "clientInfo": {"name": "thanos-atendimento", "version": "1"}}})
+    ultimo = None
+    for estilo in ([_sessao["estilo"]] if _sessao.get("estilo") else ESTILOS):
+        try:
+            sid, ct, raw = _post(url, key, INIT, estilo=estilo)
+        except TramErro as e:
+            if e.status == 401:
+                ultimo = e
+                continue
+            raise
+        _sessao["estilo"] = estilo
+        break
+    else:
+        _sessao["estilo"] = None
+        raise TramErro(502, str(ultimo))
     m = _msg(ct, raw)
     if "error" in m:
         raise TramErro(502, "O Tramitação não aceitou a conexão do servidor.")
@@ -108,6 +134,8 @@ def chamar(tool: str, args: dict):
             _, ct, raw = _post(url, key, body, sid)
             break
         except TramErro as e:
+            if e.status == 401:
+                raise TramErro(502, str(e))
             if e.status == 404 and tentativa == 1:  # sessão expirou: abre outra
                 with _lock:
                     _sessao["id"] = None
