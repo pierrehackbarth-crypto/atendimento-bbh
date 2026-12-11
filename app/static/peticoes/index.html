@@ -1,0 +1,34 @@
+<!doctype html>
+<html lang="pt-BR">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>THANOS – Petições Iniciais</title>
+<link rel="stylesheet" href="/peticoes/web/peticoes.css">
+</head>
+<body>
+<header class="top">
+  <a class="brand" href="/" title="Voltar ao THANOS"><span class="gem" aria-hidden="true"></span><span><b>THANOS</b> · Petições Iniciais</span></a>
+  <div class="who"><span id="quem"></span><a class="btn ghost" href="/">Painel</a></div>
+</header>
+<main class="wrap">
+  <section class="col form" id="form" aria-label="Dados da petição"></section>
+  <section class="col prev" aria-label="Prévia da petição">
+    <div class="prevbar">
+      <div><b>Prévia</b> <span id="faltam" class="faltam"></span></div>
+      <div class="acts">
+        <button class="btn" id="salvar" type="button">Salvar rascunho</button>
+        <button class="btn primary" id="baixar" type="button">Baixar Word</button>
+      </div>
+    </div>
+    <div class="paper" id="previa"></div>
+  </section>
+</main>
+<div id="toast" role="status" aria-live="polite"></div>
+<script src="/ficha/vendor/jszip.min.js"></script>
+<script src="/peticoes/web/docx.js"></script>
+<script src="/peticoes/web/modelos.js"></script>
+<script src="/peticoes/web/leitor.js"></script>
+<script src="/peticoes/web/peticoes.js"></script>
+</body>
+</html>

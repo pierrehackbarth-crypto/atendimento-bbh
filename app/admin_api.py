@@ -153,3 +153,69 @@ def set_password(uid: str, body: NewPassword, user=Depends(admin_user), db=Depen
     audit(db, "user_password_set", user_id=user.id, target=u.id)
     db.commit()
     return {"ok": True}
+
+
+# ---------- Tramitação Inteligente: o administrador conecta uma vez com o login dele (OAuth) ----------
+from fastapi import Request  # noqa: E402
+from fastapi.responses import RedirectResponse  # noqa: E402
+from . import tramitacao as _tram  # noqa: E402
+
+
+def _retorno(request: Request) -> str:
+    from .config import get_settings
+    pub = (get_settings().public_url or "").strip().rstrip("/")
+    if pub:
+        return pub + "/api/admin/tramitacao/retorno"
+    host = request.headers.get("x-forwarded-host") or request.headers.get("host") or "localhost"
+    proto = request.headers.get("x-forwarded-proto") or ("http" if host.split(":")[0] in ("localhost", "127.0.0.1") else "https")
+    return f"{proto}://{host}/api/admin/tramitacao/retorno"
+
+
+@router.get("/tramitacao")
+def tram_estado(user: User = Depends(admin_user)):
+    return _tram.estado()
+
+
+@router.get("/tramitacao/conectar")
+def tram_conectar(request: Request, user: User = Depends(admin_user)):
+    try:
+        return RedirectResponse(_tram.inicio_login(_retorno(request), {"id": user.id, "nome": user.name}), status_code=303)
+    except _tram.TramErro as e:
+        return RedirectResponse("/usuarios?tram=" + _q(str(e)), status_code=303)
+
+
+def _volta(msg):
+    """Página intermediária: o retorno vem do site do Tramitação, e o cookie de sessão (SameSite=strict)
+    só volta a ser enviado numa navegação iniciada aqui."""
+    from fastapi.responses import HTMLResponse
+    import html
+    url = "/usuarios?tram=" + _q(msg)
+    return HTMLResponse(f'''<!doctype html><meta charset="utf-8"><meta http-equiv="refresh" content="0;url={html.escape(url)}">
+<title>Tramitação</title><p style="font-family:sans-serif">{html.escape("Tramitação conectado." if msg == "ok" else msg)}
+<a href="{html.escape(url)}">Voltar para Usuários</a></p>''', headers={"Cache-Control": "no-store"})
+
+
+@router.get("/tramitacao/retorno")
+def tram_retorno(state: str = "", code: str = "", error: str = "", db=Depends(get_db)):
+    # sem login aqui: o cookie é SameSite=strict; quem autoriza é o "state" aleatório, de uso único,
+    # criado quando o administrador logado clicou em Conectar
+    if error:
+        return _volta("O Tramitação não autorizou: " + error)
+    try:
+        quem = _tram.fim_login(state, code)
+    except _tram.TramErro as e:
+        return _volta(str(e))
+    audit(db, "tramitacao_conectado", user_id=quem.get("id"))
+    return _volta("ok")
+
+
+@router.post("/tramitacao/desconectar")
+def tram_desconectar(user: User = Depends(admin_user), db=Depends(get_db)):
+    _tram.desconectar()
+    audit(db, "tramitacao_desconectado", user_id=user.id)
+    return {"ok": True}
+
+
+def _q(t):
+    import urllib.parse
+    return urllib.parse.quote(t[:300])

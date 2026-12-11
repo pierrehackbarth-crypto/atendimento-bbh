@@ -163,7 +163,7 @@ A ficha de atendimento (que antes rodava só no claude.ai) agora roda neste serv
 - **IA:** resumo e leitura de documentos usam a OpenAI pelo servidor (`OPENAI_ANALYSIS_MODEL`).
 - **Bibliotecas** (Word, PDF, Excel, leitura de PDF): servidas pelo próprio servidor (`app/static/ficha/vendor`), sem CDN.
 - **CEP:** base local em `app/static/ficha/cep` + consulta pública ViaCEP/BrasilAPI.
-- **Ainda não migrado:** busca no Tramitação Inteligente (precisa de chave de API nova guardada no servidor).
+- **Tramitação Inteligente:** a ficha consulta pelo servidor (somente leitura: cliente por CPF, cadastro, processos e Análises de Atividade Especial). O administrador conecta uma vez em Usuários › Tramitação Inteligente › Conectar (login OAuth do Tramitação; a chave de API não vale no conector). Os tokens ficam criptografados em `data/tramitacao.json` e são renovados sozinhos. Diagnóstico: `.venv/bin/python tools/testar_tramitacao.py`.
 - Como funciona: `app/static/ficha-shim.js` atende os pedidos da ficha (`window.claude.use(...)`) com as rotas `/api/ficha/...` (`app/ficha_api.py`). O arquivo da ficha (`app/static/ficha/index.html`) é o mesmo do claude.ai.
 
 Permissões: todos os usuários ativos leem e gravam as fichas; excluir definitivamente da lixeira e gravar a base de clientes só o administrador.
@@ -207,3 +207,22 @@ O antigo sistema "Prazos Buss & Hackbarth" (servidor Node.js separado, com login
 - O leitor de planilhas (xlsx-js-style 1.2.0) é servido pelo próprio servidor, sem CDN.
 - Cada pessoa pode trocar a própria senha (botão "Trocar senha" nos prazos; rota `POST /api/minha-senha`, que exige a senha atual e segue a política de senha do THANOS).
 - Código: `app/prazos_api.py` (servidor) e `app/static/prazos/index.html` (tela). Testes: `tests/test_prazos.py`.
+
+## 12. Financeiro (joia verde) – RPV Bancos
+
+A página "RPV BANCOS" (pasta `E:\BRUNA\RPV_BANCOS`) agora é a primeira ferramenta do módulo verde, em `/financeiro/`: levantamentos de RPV do mês, pedidos ao Banco do Brasil (formulário de resgate) e à Caixa (carta de autorização), prévia da planilha da Contabilidade e pendências.
+
+- **Como o mês chega ao THANOS:** o motor em Python continua no computador onde ficam as pastas `RPV's\<mês.ano>` (ele precisa do histórico de pastas para achar a filial). `GERAR RPV BANCOS` e `GERAR CONTABILIDADE` deixam na pasta do mês o `RPV BANCOS - MM.AAAA.zip`. Na página, "Selecionar pasta" + "Importar" grava o mês no servidor. Importar de novo o mesmo mês substitui o que estava salvo (o anterior vai para `backup/`).
+- **Mesmo login do THANOS**, com CSRF. Permissões no grupo "Financeiro" da tela Usuários: abrir o RPV Bancos (ver e baixar os PDFs), importar meses, conferir e ajustar. **Fechado por padrão** para advogado e assistente: o administrador libera pessoa por pessoa.
+- **Dados** em `data/financeiro/` (entra na cópia diária de `data/`): `meses/AAAA-MM.json`, `arquivos/<id>.pdf` (PDF único do BB e cartas da Caixa), `backup/` e `atividade.jsonl`. Nada vai ao GitHub e nada é enviado aos bancos.
+- A página é a mesma do claude.ai; só o `web/adaptador.js` muda (grava na API do THANOS em vez do banco do claude.ai). JSZip e pdf-lib são servidos pelo próprio servidor (sem CDN).
+- Código: `app/financeiro_api.py` (servidor) e `app/static/financeiro/` (tela). Testes: `tests/test_financeiro.py`.
+
+## 13. Petições Iniciais (joia azul)
+
+`/peticoes/` monta a petição inicial previdenciária a partir da ficha de atendimento e dos documentos da pasta do cliente. Primeira fase: benefícios por incapacidade (só auxílio-doença; auxílio-doença e/ou aposentadoria por incapacidade permanente, com auxílio-acidente subsidiário; auxílio-acidente).
+
+- **Sem IA.** Os textos vêm dos modelos do escritório (`app/static/peticoes/modelos.js`); cada tipo de ação é um item de `tipos`, então um novo tipo (ex.: concessão de aposentadoria) entra sem mexer na tela.
+- **Pasta do cliente lida no navegador** (`leitor.js`, pdf.js): decisão do INSS (NB, DER, perícia, motivo), CNIS (benefícios), laudos/exames/atestados (CIDs, data, médico, conclusão), CAT. Nada é enviado ao servidor. PDF escaneado e foto aparecem como "sem texto".
+- **Word** (`docx.js`) sai do papel timbrado `timbrado.docx` (cabeçalho e rodapé da inicial modelo), em Bookman Old Style 12; dado que falta sai entre colchetes e marcado em amarelo.
+- CID-10: `cid10.json` (DATASUS). Rascunhos ficam no servidor (`/api/peticoes/rascunhos`, coleção `peticoes`). Permissão "Abrir as Petições Iniciais" (aberta por padrão para advogado e assistente).

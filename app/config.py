@@ -17,10 +17,15 @@ class Settings(BaseSettings):
     max_attachments_per_attendance: int = 15
     temp_audio_ttl_hours: int = 72
     max_ai_calls_per_user_per_day: int = 200
+    # Tramitação Inteligente (consultas da ficha): login OAuth feito pelo administrador; tokens criptografados aqui
+    tramitacao_tokens_file: str = "./data/tramitacao.json"
+    public_url: str = ""  # opcional: endereço público do THANOS (ex.: https://thanos.xxx.ts.net), para o retorno do login
+    tramitacao_mcp_url: str = "https://planilha.tramitacaointeligente.com.br/mcp"
 
     database_url: str = "sqlite:///./data/atendimento.db"
     storage_dir: str = "./storage"
     prazos_dir: str = "./data/prazos"  # módulo amarelo (Controle de Prazos); dentro de data/, que entra no backup diário
+    financeiro_dir: str = "./data/financeiro"  # módulo verde (Financeiro – RPV Bancos); também dentro de data/
     storage_audio_dir: str = "./storage_audio_tmp"  # áudio temporário: diretório separado, fora das rotinas de backup
     storage_encryption_key: str = ""
     session_cookie_secure: bool = True

@@ -80,6 +80,14 @@ input.inv{border-color:var(--bad)!important;box-shadow:0 0 0 1px var(--bad)}
 .toc a{font-size:12px;text-decoration:none;color:var(--muted);padding:4px 9px;border-radius:4px;border:1px solid var(--line);background:var(--panel);white-space:nowrap}
 .toc a:hover{color:var(--ink);border-color:var(--accent)}
 .toc a.spec{border-color:color-mix(in srgb,var(--tab) 55%,transparent);color:var(--ink)}
+.toc a.todas{margin-left:auto;font-weight:600;color:var(--accent)}
+.sec>header[data-sec]{cursor:pointer;user-select:none}
+.sec>header:focus-visible{outline:2px solid var(--accent);outline-offset:2px}
+.sec>header .chev{margin-left:auto;flex:none;width:18px;height:18px;align-self:center;color:var(--accent);transition:transform .15s}
+.sec>header .drophint+.chev{margin-left:8px}
+.sec.fech>header .chev{transform:rotate(-90deg)}
+.sec.fech>:not(header){display:none!important}
+.sec.fech>header{border-bottom:0;border-radius:12px}
 .sec{background:var(--panel);border:1px solid var(--line);border-radius:12px;box-shadow:0 6px 18px -14px rgba(100,14,39,.35);scroll-margin-top:52px}
 .sec>header{display:flex;align-items:baseline;gap:10px;padding:13px 16px 12px;border-bottom:1px solid var(--line);background:var(--head-bg);border-radius:12px 12px 0 0;position:relative}
 .sec>header::before{content:"";position:absolute;inset:0 0 auto;height:3px;border-radius:12px 12px 0 0;background:var(--grad-soft)}
@@ -129,6 +137,9 @@ table.rows td input,table.rows td select{padding:5px 7px}
 .doclist h4{grid-column:1/-1;margin:8px 0 2px;font-size:11.5px;text-transform:uppercase;letter-spacing:.06em;color:var(--tab)}
 .calc{grid-column:1/-1;background:var(--soft);border:1px dashed var(--line);border-radius:6px;padding:8px 12px;font-size:13px}
 .calc b{font-family:var(--f-mono)}
+.calc[data-calc="tesp_tram"]{grid-column:span 2;background:none;border:0;padding:0;align-self:end}
+.calc[data-calc="tesp_tram_res"]:empty{display:none}
+.tram-an{display:flex;gap:10px;align-items:center;flex-wrap:wrap;padding:6px 0;border-top:1px solid var(--line)}.tram-an:first-child{border-top:0}
 .welcome{max-width:640px;margin:48px auto;padding:0 20px;text-align:left}
 .welcome h2{font-family:var(--f-display);font-size:24px;font-weight:800;letter-spacing:-.015em;color:var(--accent);margin:0 0 8px;text-wrap:balance}
 .welcome p{color:var(--muted)}
@@ -234,7 +245,8 @@ const ASSUNTOS=[
  {k:"acid",l:"Auxílio-acidente",s:"Sequela que reduz a capacidade"},
  {k:"pensao",l:"Pensão por morte",s:"Dependentes do segurado falecido"},
  {k:"bpc",l:"Benefício assistencial (BPC/LOAS)",s:"Pessoa com deficiência ou idosa"},
- {k:"reclusao",l:"Auxílio-reclusão",s:"Dependentes do segurado recluso"}
+ {k:"reclusao",l:"Auxílio-reclusão",s:"Dependentes do segurado recluso"},
+ {k:"m_alvara",l:"Alvará judicial",s:"Levantamento de saldo / 13º de benefício de falecido (modelo próprio)"}
 ];
 /* ATC comum e ATC da pessoa com deficiência: dois quadros, mesmo pedido "atc" com a modalidade em atc_mod */
 const MOD_PCD="ATC da pessoa com deficiência (LC 142/2013)",MOD_AMBOS="ATC comum ou da pessoa com deficiência (a mais vantajosa)";
@@ -249,11 +261,20 @@ function incEstado(){if(!cur||!cur.assuntos.includes("incap"))return{c:false,p:f
  if(!m||m===INC_AMBOS)return{c:true,p:true};return/^(Auxílio|Restabelecimento)/.test(m)?{c:false,p:true}:{c:true,p:false}}
 function setInc(c,p){const i=cur.assuntos.indexOf("incap");if(!c&&!p){if(i>=0)cur.assuntos.splice(i,1);return}if(i<0)cur.assuntos.push("incap");
  const m=cur.d.inc_pedido||"";cur.d.inc_pedido=c&&p?INC_AMBOS:p?(/^(Auxílio|Restabelecimento)/.test(m)?m:"Auxílio-doença (incapacidade temporária)"):(/^(Aposentadoria|Conversão)/.test(m)?m:"Aposentadoria por invalidez (incapacidade permanente)")}
-const AS_SHORT={atc:"ATC",especial:"Especial",idade:"Idade",incap:"Incapacidade",acid:"Aux.-acidente",pensao:"Pensão",bpc:"BPC/LOAS",reclusao:"Aux.-reclusão"};
+const AS_SHORT={m_alvara:"Alvará",m_interdicao:"Interdição",m_tese_sm:"Tese SM",m_irpf:"Isenção IRPF",atc:"ATC",especial:"Especial",idade:"Idade",incap:"Incapacidade",acid:"Aux.-acidente",pensao:"Pensão",bpc:"BPC/LOAS",reclusao:"Aux.-reclusão"};
 
 /* ---------- escritório (dados do modelo) ---------- */
 const KIT_DOCS=[{k:"ficha",l:"Ficha de atendimento",a:"PTC"},{k:"entrevista",l:"Entrevista – ação trabalhista",a:"T"},{k:"contrato",l:"Contrato de honorários",a:"PTC"},{k:"procuracao",l:"Procuração judicial (+ honorários)",a:"PTC"},{k:"hipo",l:"Declaração de hipossuficiência",a:"PTC"},{k:"resid",l:"Declaração de residência",a:"PTC"},{k:"procInss",l:"Procuração INSS",a:"P"},{k:"termo",l:"Termo de ciência e responsabilidade",a:"P"},{k:"procSeg",l:"Procuração para a seguradora",a:"C"},{k:"reqSeg",l:"Requerimento de cópia da apólice",a:"C"}];
-const kitDaArea=()=>KIT_DOCS.filter(x=>x.a.includes(AREA()[0]));
+const kitDaArea=()=>{const m=MOD();return m?KIT_DOCS.filter(x=>m.docs.includes(x.k)):KIT_DOCS.filter(x=>x.a.includes(AREA()[0]))};
+/* ---------- modelos de ficha do escritório (kits próprios por tipo de ação; enviados pelo Dr. Pierre em 08/12/2026) ---------- */
+const MODELOS=[
+ {k:"alvara",as:"m_alvara",rel:"alv_relato",l:"Alvará judicial",s:"Levantamento de saldo / 13º de benefício de falecido",area:"Previdenciário",docs:["ficha","contrato","procuracao","hipo","resid","procInss"]},
+ {k:"interdicao",as:"m_interdicao",rel:"int_relato",l:"Interdição / curatela",s:"Ação de interdição – honorários fixos",area:"Cível",docs:["ficha","contrato","procuracao","resid"]},
+ {k:"tese_sm",as:"m_tese_sm",rel:"sm_relato",l:"Tese salário-maternidade",s:"Repetição de indébito contra a União",area:"Cível",docs:["ficha","contrato","procuracao","hipo","resid"]},
+ {k:"irpf",as:"m_irpf",rel:"irpf_relato",l:"Isenção de IRPF e verbas acumuladas",s:"Moléstia grave – repetição de indébito contra a União",area:"Cível",docs:["ficha","contrato","procuracao","resid"]}
+];
+/* um destes assuntos marcado troca a ficha, o contrato e a procuração pelo texto do modelo do escritório */
+const MOD=()=>{if(!cur||!cur.assuntos)return null;return MODELOS.find(m=>cur.assuntos.includes(m.as)&&m.area===AREA())||null};
 const ADVS={"Jorge Buss":"Dr. JORGE BUSS","Salésio Buss":"Dr. SALÉSIO BUSS","Pierre Hackbarth":"Dr. PIERRE HACKBARTH","Otávio José Buss":"Dr. OTÁVIO JOSÉ BUSS"};
 const OFFICE={
  nome:"BUSS & HACKBARTH ADVOGADOS ASSOCIADOS",
@@ -268,8 +289,24 @@ OFFICE.outorgadosSeg=OFFICE.outorgadosInss.replace(" HELENA MARIA GRAF KRIEGER, 
 /* ---------- schema ---------- */
 const SECTIONS=[
  {id:"area",t:"Área do direito",f:[{k:"area",l:"Área do atendimento",t:"seg",o:["Previdenciário","Trabalhista","Cível"],def:"Previdenciário",w:"full"}]},
- {id:"cad",drop:"pessoal",t:"Cadastro do cliente",f:[
-  {calc:"ler_pessoal"},
+ {id:"m_alvara",t:"Alvará judicial",spec:"m_alvara",f:[
+  {k:"alv_falecido",l:"Nome do(a) falecido(a)",w:"w4"},
+  {k:"alv_parentesco",l:"O(a) falecido(a) era do cliente",t:"select",o:["mãe","pai","cônjuge","companheiro(a)","filho(a)","irmão(ã)","avó","avô"]},
+  {k:"alv_objeto",l:"Valores a levantar",w:"full",ph:"saldo do pagamento e 13º salário da aposentadoria e pensão"},
+  {k:"alv_relato",l:"Relato (sai na ficha)",t:"textarea",w:"full"}]},
+ {id:"m_interdicao",t:"Interdição / curatela",spec:"m_interdicao",f:[
+  {k:"int_nome",l:"Nome do requerido / interditando",w:"w4"},
+  {k:"int_vinculo",l:"O cliente (requerente) é do interditando",t:"select",o:["cônjuge","filho(a)","pai/mãe","irmão(ã)","neto(a)","outro parente"]},
+  {k:"int_endereco",l:"Endereço do interditando",w:"full",ph:"Em branco = mesmo endereço do cliente"},
+  {k:"int_valor",l:"Honorários fixos (R$)",t:"number",mono:1,def:"2500"},
+  {k:"int_pagto",l:"Forma de pagamento",w:"w4",def:"a ser pago no ato da contratação"},
+  {k:"int_relato",l:"Relato: quadro de saúde do interditando e por que precisa ser representado (sai na ficha)",t:"textarea",w:"full"}]},
+ {id:"m_tese_sm",t:"Tese salário-maternidade",spec:"m_tese_sm",f:[
+  {k:"sm_relato",l:"Relato (sai na ficha)",t:"textarea",w:"full",ph:"Ex.: recebe salário-maternidade pelo INSS até dd/mm/aaaa"}]},
+ {id:"m_irpf",t:"Isenção de IRPF e verbas acumuladas",spec:"m_irpf",f:[
+  {k:"irpf_tipo",l:"Pedido",t:"select",o:["Isenção do IR mensal","Isenção do IR mensal e restituição das verbas acumuladas","Restituição do IR sobre verbas acumuladas"],def:"Isenção do IR mensal",w:"w4"},
+  {k:"irpf_relato",l:"Moléstia grave / doença do laudo (sai na ficha)",t:"textarea",w:"full"}]},
+ {id:"cad",t:"Cadastro do cliente",f:[
   {k:"nome",l:"Nome completo",w:"w4",note:"Digite 3 letras para buscar na base de clientes"},
   {k:"cpf",l:"CPF",mono:1,ph:"000.000.000-00",mask:"cpf"},
   {calc:"base"},
@@ -329,7 +366,7 @@ const SECTIONS=[
   {k:"benefAtual",l:"Qual benefício e valor",w:"w4",show:["recebeBenef","Sim"]},
   {k:"cnis",l:"CNIS / extrato previdenciário obtido?",t:"sn"},
   {k:"acessoMeuInss",l:"Cliente tem acesso ao Meu INSS (gov.br)?",t:"sn"},
-  {k:"nivelGovbr",l:"Nível da conta gov.br",t:"select",o:["Bronze","Prata","Ouro","Não sabe"],show:["acessoMeuInss","Sim"]}
+  {k:"senhaGovbr",l:"Senha do gov.br",mono:1,secret:1,show:["acessoMeuInss","Sim"],note:"Fica só na ficha; não sai no texto copiado nem nos documentos"}
  ]},
  /* ---- pedidos específicos ---- */
  {id:"atc",drop:"simul",t:"Aposentadoria por tempo de contribuição",spec:"atc",f:[
@@ -357,7 +394,7 @@ const SECTIONS=[
   {calc:"idadeReq"},
   {k:"id_obs",l:"Anotações",t:"textarea",w:"full"}
  ]},
- {id:"incap",drop:"medico",t:"Benefício por incapacidade (temporária / permanente)",spec:"incap",f:[
+ {id:"incap",t:"Benefício por incapacidade (temporária / permanente)",spec:"incap",f:[
   {k:"inc_pedido",l:"Pedido",t:"select",o:["Auxílio-doença (incapacidade temporária)","Ambos: auxílio temporário e/ou aposentadoria permanente","Aposentadoria por invalidez (incapacidade permanente)","Restabelecimento de benefício cessado","Conversão de auxílio-doença em aposentadoria"],w:"w4"},
   {k:"inc_cid",l:"CID(s)",mono:1},
   {k:"inc_doencas",l:"Doenças / lesões relatadas",t:"textarea",w:"full"},
@@ -367,7 +404,6 @@ const SECTIONS=[
   {k:"inc_ultimaAtiv",l:"Última atividade exercida",w:"w3"},
   {k:"inc_ultimoVinculo",l:"Último vínculo / contribuição em",t:"date",w:"w3"},
   {k:"inc_tratamento",l:"Tratamento (médicos, hospitais, SUS/particular)",t:"textarea",w:"full"},
-  {calc:"ler_medico"},
   {k:"inc_docs",l:"Documentos médicos que possui",t:"textarea",w:"full",ph:"Laudos, exames, atestados, receitas, prontuários – com datas"},
   {k:"inc_trabalho",l:"Decorre de acidente de trabalho ou doença ocupacional?",t:"sn",w:"w3"},
   {k:"inc_acomp",l:"Precisa de ajuda permanente de terceiros?",t:"sn",w:"w3",note:"Acréscimo de 25% (art. 45 da Lei 8.213/91)"},
@@ -426,7 +462,7 @@ const SECTIONS=[
   {k:"re_outros",l:"Outros dependentes",t:"textarea",w:"full"}
  ]},
  /* ---- seções comuns ---- */
- {id:"rural",drop:"rural",area:"Previdenciário",t:"Tempo rural",f:[
+ {id:"rural",area:"Previdenciário",t:"Tempo rural",f:[
   {k:"rur_tem",l:"Trabalhou na roça / atividade rural?",t:"sn",w:"w3"},
   {k:"rur_periodos",l:"Períodos rurais",t:"rows",w:"full",show:["rur_tem","Sim"],cols:[
     {k:"ini",l:"Início",t:"date",w:140},{k:"fim",l:"Fim",t:"date",w:140},{k:"local",l:"Local / propriedade"},
@@ -434,20 +470,20 @@ const SECTIONS=[
     {k:"provas",l:"Provas (início de prova material)"}]},
   {k:"rur_docs",l:"Documentos rurais (início de prova material)",t:"rows",w:"full",cols:[
     {k:"tipo",l:"Documento"},{k:"data",l:"Data / ano",w:110},{k:"titular",l:"Em nome de"},{k:"qualif",l:"Qualificação",w:130},{k:"obs",l:"Local / observação"}]},
-  {calc:"ler_rural"},
   {k:"rur_testemunhas",l:"Testemunhas (nome e contato)",t:"textarea",w:"full",show:["rur_tem","Sim"]},
   {k:"rur_obs",l:"Anotações",t:"textarea",w:"full",show:["rur_tem","Sim"],ph:"Família, cultura, tamanho da terra, se havia empregados, outras rendas do grupo…"}
  ]},
- {id:"tesp",drop:"seg",area:"Previdenciário",t:"Tempo especial",f:[
-  {k:"tesp_tem",l:"Trabalhou exposto a agentes nocivos / insalubridade?",t:"sn",w:"w3"},
+ {id:"tesp",area:"Previdenciário",t:"Tempo especial",f:[
+  {k:"tesp_tem",l:"Trabalhou exposto a agentes nocivos / insalubridade?",t:"sn",w:"full"},
   {k:"tesp_periodos",l:"Períodos especiais",t:"rows",w:"full",show:["tesp_tem","Sim"],cols:[
     {k:"empresa",l:"Empresa"},{k:"funcao",l:"Função"},{k:"ini",l:"Início",t:"date",w:140},{k:"fim",l:"Fim",t:"date",w:140},
     {k:"agente",l:"Agente nocivo"},{k:"ppp",l:"PPP",t:"select",o:["Sim","Não","Solicitado"],w:100}]},
-  {calc:"ler_seg"},
+  {calc:"tesp_tram"},
+  {k:"tesp_atividade",l:"Atividade exercida",w:"w4",ph:"ex.: soldador, motorista de caminhão, auxiliar de enfermagem"},
+  {calc:"tesp_tram_res"},
   {k:"tesp_obs",l:"Anotações",t:"textarea",w:"full",show:["tesp_tem","Sim"]}
  ]},
- {id:"trab",drop:"trabprev",area:"Previdenciário",t:"Trabalhista",f:[
-  {calc:"ler_trabprev"},
+ {id:"trab",area:"Previdenciário",t:"Trabalhista",f:[
   {k:"tr_tem",l:"Tem ou teve reclamatória trabalhista?",t:"sn",w:"w3"},
   {k:"tr_semRegistro",l:"Trabalhou sem carteira assinada?",t:"sn",w:"w3"},
   {k:"tr_processo",l:"Nº do processo",mono:1,w:"w3",show:["tr_tem","Sim"]},
@@ -466,8 +502,7 @@ const SECTIONS=[
   {k:"def_cid",l:"CID",mono:1,show:["def_tem","Sim"]},
   {k:"def_descricao",l:"Descrição, laudos e barreiras enfrentadas",t:"textarea",w:"full",show:["def_tem","Sim"]}
  ]},
- {id:"carne",drop:"carne",area:"Previdenciário",t:"Contribuições por carnê / GPS",f:[
-  {calc:"ler_carne"},
+ {id:"carne",area:"Previdenciário",t:"Contribuições por carnê / GPS",f:[
   {k:"ca_pagou",l:"Pagou carnê / GPS?",t:"sn",w:"w3"},
   {k:"ca_periodos",l:"Períodos pagos",t:"rows",w:"full",show:["ca_pagou","Sim"],cols:[
     {k:"ini",l:"Início",t:"date",w:140},{k:"fim",l:"Fim",t:"date",w:140},
@@ -533,7 +568,10 @@ const ASS_C=[
  {k:"c_contratos",l:"Contratos / cobrança",s:"Descumprimento de contrato, cobrança, execução"},
  {k:"c_familia",l:"Família",s:"Divórcio, alimentos, guarda, união estável"},
  {k:"c_sucessoes",l:"Sucessões / inventário",s:"Inventário, partilha, testamento"},
- {k:"c_imob",l:"Imobiliário",s:"Usucapião, locação, compra e venda, regularização"}
+ {k:"c_imob",l:"Imobiliário",s:"Usucapião, locação, compra e venda, regularização"},
+ {k:"m_interdicao",l:"Interdição / curatela",s:"Ação de interdição (modelo próprio)"},
+ {k:"m_tese_sm",l:"Tese salário-maternidade",s:"Repetição de indébito contra a União (modelo próprio)"},
+ {k:"m_irpf",l:"Isenção de IRPF e verbas acumuladas",s:"Moléstia grave – repetição de indébito (modelo próprio)"}
 ].map(a=>Object.assign(a,{area:"Cível"}));
 ASSUNTOS.forEach(a=>a.area="Previdenciário");
 const ASSUNTOS_ALL=[...ASSUNTOS,...ASS_T,...ASS_C];
@@ -779,6 +817,109 @@ function pageProcOutra(){const d=cur.d,o=OUTRA_EMB();const A=cur.assuntos;let h=
   const P=parseInt(d.ho_perc||"30",10)||30;
   h+=`<h3>CONTRATO DE HONORÁRIOS ADVOCATÍCIOS</h3><p>Conforme reza o <b>CONTRATO DE HONORÁRIOS ADVOCATÍCIOS</b>, "2. O(a) contratante pagará aos contratados, a título de honorários advocatícios, a quantia de ${perc(P)} sobre as vantagens auferidas na demanda, bem como sobre as prestações vencidas e vincendas que serão auferidas pelo(a) contratante ao final do processo, quando dos cálculos de liquidação." A parte contratante autoriza a expedição em separado de RPV ou Precatório em nome dos sócios acima contratados, do valor correspondente aos honorários contratuais ora estabelecidos.</p>`}
  h+=`<p>${localData()}</p>`+sig2();return h}
+/* ---------- textos dos modelos do escritório ---------- */
+const FALECIMENTO=`<u><b>DOS HONORÁRIOS ADVOCATÍCIOS EM CASO DE FALECIMENTO</b></u>. Em caso de falecimento do(a) CONTRATANTE, havendo ações judiciais ou administrativas em andamento, ou créditos disponíveis ou futuros em seu favor, os honorários advocatícios contratados permanecerão devidos, obrigando-se os herdeiros ao respectivo pagamento, mediante desconto dos valores recebidos em nome do(a) falecido(a), limitado ao montante do crédito existente.`;
+const UNIAO="PAGÁVEL EM UMA ÚNICA VEZ na data do depósito da UNIÃO (Fazenda Nacional)";
+function modObjeto(m){return m.k==="alvara"?"AÇÃO PREVIDENCIÁRIA":m.k==="interdicao"?"AÇÃO DE INTERDIÇÃO":"AÇÃO DECLARATÓRIA c/c REPETIÇÃO DE INDÉBITO"}
+const ALV_PAR={"mãe":"SUA MÃE, SRA.","pai":"SEU PAI, SR.","avó":"SUA AVÓ, SRA.","avô":"SEU AVÔ, SR.","cônjuge":"SEU(SUA) CÔNJUGE, SR(A).","companheiro(a)":"SEU(SUA) COMPANHEIRO(A), SR(A).","filho(a)":"SEU(SUA) FILHO(A), SR(A).","irmão(ã)":"SEU(SUA) IRMÃO(Ã), SR(A)."};
+function alvTexto(){const d=cur.d,p=d.alv_parentesco||"";
+ const obj=(d.alv_objeto||"saldo do pagamento e 13º salário da aposentadoria e pensão").trim();
+ return`ALVARÁ JUDICIAL PARA LEVANTAMENTO DO ${esc(obj.toUpperCase())} DE ${ALV_PAR[p]||PH("PARENTESCO")} ${d.alv_falecido?esc(d.alv_falecido.toUpperCase()):PH("NOME DO(A) FALECIDO(A)")}`}
+function sigContrato(){return`<table class="sig" style="width:100%;margin-top:36pt;border-collapse:collapse"><tr><td style="width:50%;text-align:center;vertical-align:top;border:none">____________________________<br><b>CONTRATANTE</b><br>${sigNome()}</td><td style="width:50%;text-align:center;vertical-align:top;border:none">____________________________<br><b>CONTRATADOS</b><br></td></tr></table>`}
+function pageFichaModelo(){const d=cur.d,m=MOD();let h=`<h1>FICHA DE ATENDIMENTO</h1>`;
+ h+=`<p>${qual({fone:true})};</p>`;
+ const rel=(d[m.rel]||"").trim(),R=rel?esc(rel).replace(/\n/g,"<br>"):"";
+ if(m.k==="tese_sm"){h+=`<p>Requer que o escritório Buss &amp; Hackbarth Advogados Associados ingresse com <b>TESE SALÁRIO-MATERNIDADE</b>.</p>`;if(R)h+=`<p><b>Relato:</b> ${R}</p>`}
+ else if(m.k==="irpf"){h+=`<p>Requer que o escritório Buss &amp; Hackbarth Advogados Associados ingresse com Ação de Repetição de Indébito em face de: <b>UNIÃO (FAZENDA NACIONAL)</b>.</p><p><b>${esc((d.irpf_tipo||"Isenção do IR mensal").toUpperCase())}</b></p>`;h+=R?`<p>${R}</p>`:`<p>A parte requerente possui ${PH("MOLÉSTIA GRAVE / DOENÇA DO LAUDO")}.</p>`}
+ else if(m.k==="interdicao"){h+=`<p>Requer que o escritório ${esc(OFFICE.curto)} ingresse com <b>AÇÃO DE INTERDIÇÃO</b>.</p>`;
+  h+=B("NOME DO REQUERIDO/INTERDITANDO:",d.int_nome?esc(d.int_nome.toUpperCase()):PH("NOME DO INTERDITANDO"));
+  h+=B("Endereço do interditando:",d.int_endereco?esc(d.int_endereco):"o mesmo do(a) requerente.");
+  if(d.int_vinculo)h+=B("Vínculo:",`o(a) requerente é ${esc(d.int_vinculo)} do(a) requerido(a).`);
+  h+=R?`<p>${R}</p>`:`<p>${PH("RELATO: QUADRO DE SAÚDE DO INTERDITANDO E POR QUE NÃO TEM CONDIÇÕES DE GERIR SEUS BENS")}</p>`;
+  h+=`<p><b>OBS: Solicitar ao médico que o(a) acompanha para responder os quesitos que se encontram na pasta.</b></p>`}
+ else if(m.k==="alvara"){h+=`<p>Requer que o escritório ${esc(OFFICE.curto)} ingresse com Ação Previdenciária:</p><p>&nbsp;&nbsp;&nbsp;&nbsp;- <b>${alvTexto()}</b></p>`;if(R)h+=`<p>${R}</p>`}
+ const obs=[d.observacoes,d.proximosPassos].filter(Boolean).join("\n");
+ if(obs)h+=`<p style="margin-top:10pt"><b>Obs: ${esc(obs).replace(/\n/g,"<br>")}</b></p>`;
+ h+=`<p></p><p class="c" style="text-align:center;margin-top:20pt">${localData()}</p><p class="c" style="text-align:center">_______________________________<br><b>De acordo com o acima exposto.</b></p>`+advLinha();
+ if(m.k==="alvara")h+=`<p>Especialista em Direito Previdenciário</p>`;
+ return h}
+function pageContratoModelo(){const d=cur.d,m=MOD(),P=hoP();let h=`<h1>CONTRATO DE HONORÁRIOS ADVOCATÍCIOS</h1>`;
+ h+=`<p><b>CONTRATANTE:</b> ${qual()};</p><p>${CONTRATADOS_OUTRA}</p>`;
+ const C=[];let n=1;const add=t=>C.push(`${n++}. ${t}`);
+ if(m.k==="interdicao"){
+  add(`O(a) contratante contrata os serviços profissionais dos contratados para o fim especial de interpor <b>AÇÃO DE INTERDIÇÃO</b>.`);
+  add(`O contratante pagará ao contratado, a título de HONORÁRIOS, uma importância de <b>${reais(d.int_valor||"2500")}</b>, ${esc(d.int_pagto||"a ser pago no ato da contratação")}.`);
+  C.push(`2.1. Em caso de inadimplemento do valor acima estipulado a parte contratante fica ciente desde já que incidirá multa de 5% (cinco por cento) sobre o valor devido, acrescido de juros legais de 1% (um por cento) ao mês e/ou 0,033% (zero vírgula zero trinta e três por cento) ao dia;`);
+  C.push(`2.2. Sobre o valor do item 2 não estão incluídas despesas e retificações no registro civil/imóveis que vierem a ser necessárias.`);
+  add(`Na hipótese de honorários de sucumbência, independentemente do percentual, os mesmos serão devidos aos contratados.`);
+  add(`O(a) contratante autoriza os contratados a efetuar o desconto dos honorários advocatícios, mencionados nas cláusulas acima, diretamente na fonte pagadora (processo ou venda do imóvel), mediante apresentação do contrato.`);
+  add(`Não se compreendem nas quantias acima convencionadas quaisquer despesas ou custas judiciais/processuais ou extrajudiciais.`);
+  add(`Considerar-se-á devido e vencido, em favor dos contratados, o total da quantia dos honorários estipulados e obriga o(a) contratante ao seu pagamento, se revogar o mandato, tácita ou expressamente, em qualquer fase processual, mesmo antes da sentença, ou, ainda, na hipótese de acordo direto com a parte contrária, sem a anuência dos contratados ou qualquer outro ato do(a) contratante que possa obstar o seguimento da causa, como nas hipóteses de ausência à perícia judicial, audiência, etc.`);
+  add(`No caso de improcedência TOTAL da ação, em qualquer instância, estará o(a) contratante isento(a) do pagamento dos honorários advocatícios, salvo nos casos retromencionados e nas hipóteses em que o(a) contratante deixar de comparecer à perícia, à audiência, etc.`);
+  add(`As partes ajustam, desde já, que a interposição de recursos judiciais ou a apresentação de contrarrazões recursais ficará a critério exclusivo dos causídicos/contratados, que terão a incumbência de avaliar sua viabilidade ou não, ficando os mesmos isentos de qualquer responsabilidade.`);
+  add(`As partes ajustam que os contratados poderão realizar acordo judicial sem a necessidade de prévia comunicação ao(à) contratante, ficando os mesmos isentos de qualquer responsabilidade.`);
+  add(`O(a) contratante se obriga a atualizar seus dados cadastrais junto ao escritório dos causídicos/contratados, tais como: residência, telefone, estado civil, comprovante de residência, etc., além de se obrigar a manter-se informado quanto ao andamento processual, a fim de permitir o imediato contato para fins de informações processuais, especialmente em relação às datas de audiências e perícias, ficando os contratados isentos de qualquer responsabilidade.`);
+  add(FALECIMENTO);
+  add(`O foro de competência para qualquer ação oriunda deste contrato é o da cidade de Blumenau/SC.`);
+ }else if(m.k==="alvara"){
+  add(`O(a) contratante contrata os serviços profissionais ESPECIALIZADOS dos contratados para o fim especial de interpor <b>AÇÃO PREVIDENCIÁRIA</b> contra o INSTITUTO NACIONAL DO SEGURO SOCIAL, objetivando <b>ALVARÁ JUDICIAL</b> para levantamento de valores residuais.`);
+  add(`O contratante pagará ao contratado, a título de HONORÁRIOS, uma importância equivalente a <b>${perc(P).toUpperCase()}</b> sobre as vantagens auferidas na demanda, bem como sobre as prestações vencidas e vincendas que serão auferidas pelo(a) contratante ao final do processo;`);
+  C.push(`2.1. Compreendem-se como prestações vencidas todas as parcelas devidas ou recebidas pelo(a) contratante, desde a data da revisão do benefício previdenciário até a data do trânsito em julgado da decisão judicial.`);
+  C.push(`2.2. Compreendem-se como prestações vincendas todas as parcelas devidas ou recebidas pelo(a) contratante, desde a data do trânsito em julgado da sentença até a data em que as contas estiverem disponíveis para saque, na requisição de pequeno valor – RPV.`);
+  C.push(`2.3. Serão devidos honorários ao escritório contratado, em percentual previsto acima, sobre qualquer valor acumulado pago administrativamente ao contratante (complemento positivo ou outra forma) em razão do objeto do contrato, seja tal valor referente a crédito de período anterior ou posterior ao serviço prestado.`);
+  add(`Eventual compensação de débito do contratante junto à Fazenda Pública não prejudicará a cobrança integral dos honorários contratados sobre o total bruto da condenação.`);
+  add(`Em havendo acordo nos autos, a parte contratante compromete-se em pagar os honorários contratados no "item 2" sobre o valor total da presente demanda, sem prejuízo do percentual optado no acordo;`);
+  add(`Em havendo substituição de espécie de benefício (conversão de aposentadoria por tempo de contribuição em aposentadoria especial), fica assegurado aos contratados, além do percentual constante no item "2" acima, o importe equivalente a 02 (duas) parcelas do benefício previdenciário auferido mensalmente;`);
+  add(`Em havendo renúncia de valores nos autos, a parte contratante compromete-se em pagar os honorários contratados no "item 2", a título de honorários advocatícios, sobre o valor renunciado na demanda;`);
+  add(`Havendo necessidade de interposição de recurso ou contrarrazoar recurso interposto pela parte contrária, fica desde já acrescido o percentual contratado no "item 2" em 5% (cinco por cento), passando então para o <b>TOTAL DE ${perc(P+5).toUpperCase()}</b>;`);
+  add(`Em caso de inadimplemento do valor acima estipulado a parte contratante fica ciente desde já que incidirá multa de 5% (cinco por cento) sobre o valor devido, acrescido de juros legais de 1% (um por cento) ao mês e/ou 0,033% (zero vírgula zero trinta e três por cento) ao dia;`);
+  add(`Na hipótese de honorários de sucumbência, independentemente do percentual, os mesmos serão devidos aos contratados.`);
+  add(`Os honorários ora ajustados, bem como os que venham a ser arbitrados por sentença, não serão prejudicados por ocasião de revisão ou concessão de benefício na via administrativa ou por qualquer outro feito judicial anteriormente ou posteriormente proposto;`);
+  add(`O(a) contratante autoriza os contratados a efetuar o desconto dos honorários advocatícios, mencionados nas cláusulas acima, diretamente na fonte pagadora, mediante apresentação do contrato em juízo para desconto imediato ou quando do pagamento das prestações vencidas, independentemente de se tratar de alvará judicial, RPV, precatório, acordo judicial ou extrajudicial, ou qualquer outra forma de pagamento.`);
+  add(`Não se compreendem nas quantias acima convencionadas quaisquer despesas ou custas judiciais/processuais ou extrajudiciais.`);
+  add(`Fica estabelecido que, iniciados os serviços específicos no "item 1", serão devidos os honorários contratados por completo neste instrumento e obriga o(a) contratante ao seu pagamento, se revogar o mandato, tácita ou expressamente, em qualquer fase processual, mesmo antes da sentença, ou, ainda, na hipótese de acordo direto com a parte contrária, sem a anuência do(s) contratado(s) ou qualquer outro ato do(a) contratante que possa obstar o seguimento da causa, como nas hipóteses de ausência à perícia judicial, audiência, etc.;`);
+  add(`No caso da improcedência da ação, em qualquer instância, estará o(a) contratante isento(a) do pagamento dos honorários advocatícios, salvo nos casos retromencionados e nas hipóteses em que o(a) contratante deixar de comparecer à perícia, à audiência, etc.`);
+  add(`As partes ajustam, desde já, que a interposição de recursos judiciais ou a apresentação de contrarrazões recursais ficará a critério exclusivo dos causídicos/contratados, que terão a incumbência de avaliar sua viabilidade ou não, ficando os mesmos isentos de qualquer responsabilidade.`);
+  add(`As partes ajustam que o(s) contratado(s) poderá(ão) realizar acordo judicial sem a necessidade expressa de prévia comunicação ao(à) contratante, ficando o mesmo isento de qualquer responsabilidade;`);
+  add(`No caso de os percentuais estipulados no "item 2" supracitado não atingirem 2 (dois) salários mínimos vigentes quando da assinatura do presente contrato, fica desde já ajustado este como valor mínimo a ser pago ao escritório contratado a título de honorários advocatícios.`);
+  add(`O(a) contratante se obriga a atualizar seus dados cadastrais junto ao escritório dos causídicos/contratado(s), tais como: residência, telefone, estado civil, comprovante de residência, etc., além de se obrigar a manter-se informado quanto ao andamento processual, a fim de permitir o imediato contato para fins de informações processuais, especialmente em relação às datas de audiências e perícias, ficando o(s) contratado(s) isento(s) de qualquer responsabilidade;`);
+  add(`Ainda, no caso da necessidade de apresentação de cálculos de liquidação por parte do(a) contratante, ficarão a cargo deste os honorários do perito contábil, à razão de 5% (cinco por cento) sobre o montante dos cálculos apurados e homologados no processo em questão, que correrão às expensas do(a) contratante.`);
+  add(`Em caso de descumprimento de qualquer uma das cláusulas acima mencionadas, tem-se como renunciado o mandato outorgado à contratada/causídicos, ficando ressalvado o direito da cobrança integral dos honorários ora ajustados;`);
+  add(FALECIMENTO);
+  add(`Fica eleito o Foro de Blumenau/SC para dirimir quaisquer dúvidas oriundas deste instrumento, com renúncia expressa de ambas as partes a qualquer outro, por mais privilegiado que seja;`);
+ }else{
+  add(`A contratada obriga-se, face ao mandato judicial que lhe foi outorgado, prestar seus serviços profissionais na defesa dos direitos, na <b>AÇÃO DECLARATÓRIA c/c REPETIÇÃO DE INDÉBITO</b>.`);
+  add(m.k==="irpf"
+   ?`O contratante pagará ao contratado, a título de HONORÁRIOS, uma importância equivalente a <b>${perc(P).toUpperCase()}</b> sobre as vantagens auferidas na demanda, bem como sobre as prestações vencidas e vincendas que serão auferidas pelo(a) contratante ao final do processo, quando dos cálculos de liquidação, inclusive sobre eventual complemento positivo, bem como os <b>(03) TRÊS VALORES DE RESTITUIÇÃO MENSAL</b> que irá receber no mês de quitação deste, se não, será parcelado em igual número de meses e não será aceita parcela antecipada na véspera do aumento do benefício, <b>${UNIAO}</b>.`
+   :`O contratante pagará ao contratado, a título de HONORÁRIOS, uma importância equivalente a <b>${perc(P).toUpperCase()}</b> sobre as vantagens auferidas na demanda, <b>${UNIAO}</b>.`);
+  add(`Em caso de não pagamento da primeira parcela, fica automaticamente rescindido o presente contrato, desobrigando a contratada/causídicos de ajuizar a demanda à qual foi contratada.`);
+  add(`Eventual compensação de débito do contratante não prejudicará a cobrança integral dos honorários contratados sobre o total bruto da condenação.`);
+  add(`Em havendo acordo nos autos, sem a anuência do advogado, a parte contratante deverá pagar os honorários contratados sobre o valor total da presente demanda, ou seja, sobre 100% (cem por cento) do valor devido;`);
+  add(`Em havendo renúncia de valores nos autos, a parte contratante compromete-se em pagar à parte contratada ${perc(P)} a título de honorários advocatícios sobre o valor renunciado na demanda;`);
+  add(`Em caso de inadimplemento do valor acima estipulado a parte contratante fica ciente desde já que incidirá multa de 2% (dois por cento) sobre o valor devido, acrescido de juros legais de 1% (um por cento) ao mês e/ou 0,033% (zero vírgula zero trinta e três por cento) ao dia;`);
+  add(`Na hipótese de honorários de sucumbência, independentemente do percentual, os mesmos serão devidos aos contratados.`);
+  add(`O(a) contratante autoriza os contratados a efetuarem o destaque de honorários advocatícios, mencionados nas cláusulas acima, diretamente na fonte pagadora, mediante apresentação do contrato em juízo para desconto imediato ou quando do pagamento das prestações vencidas, independentemente de se tratar de alvará judicial, RPV, precatório, acordo judicial ou extrajudicial, ou qualquer outra forma de pagamento.`);
+  add(`Não se compreendem nas quantias acima convencionadas quaisquer despesas ou custas judiciais/processuais ou extrajudiciais.`);
+  add(`Considerar-se-á devido e vencido, em favor dos contratados, o total da quantia dos honorários estipulados e obriga o(a) contratante ao seu pagamento, se revogar o mandato ou substabelecer sem reserva de poderes, em qualquer fase processual, mesmo antes da sentença, ou, ainda, praticar qualquer outro ato do(a) contratante que possa obstar o seguimento da causa, como nas hipóteses de ausência à audiência, perícia judicial, etc.`);
+  add(`As partes ajustam, desde já, que a interposição de recursos judiciais ou a apresentação de contrarrazões recursais ficará a critério exclusivo dos causídicos/contratados, que terão a incumbência de avaliar sua viabilidade ou não, ficando os mesmos isentos de qualquer responsabilidade.`);
+  add(`As partes ajustam que os contratados poderão realizar acordo judicial sem a anuência expressa no termo de acordo do(a) contratante, ficando os mesmos isentos de qualquer responsabilidade.`);
+  add(`O(a) contratante se obriga a atualizar seus dados cadastrais junto ao escritório dos causídicos/contratados, tais como: residência, telefone, estado civil, comprovante de residência, etc., além de se obrigar a manter-se informado quanto ao andamento processual, a fim de permitir o imediato contato para fins de informações processuais, especialmente em relação às datas de audiências e perícias, ficando os contratados isentos de qualquer responsabilidade.`);
+  add(`As partes ajustam ainda que, no caso de não comparecimento em audiência designada, levando o processo ao seu arquivamento, caberá ao advogado integrante da sociedade contratada a importância de R$ 1.620,00 (mil seiscentos e vinte reais) a título de honorários pela propositura da demanda, sendo R$ 1.200,00 (mil e duzentos reais) pela elaboração da peça inicial e R$ 420,00 (quatrocentos e vinte reais) relativa à audiência de conciliação, conforme Tabela da OAB/SC de 2014.`);
+  add(`Em caso de descumprimento de qualquer uma das cláusulas acima mencionadas, tem-se como renunciado o mandato outorgado à contratada/causídicos, ficando ressalvado o direito da cobrança dos honorários ajustados.`);
+  add(FALECIMENTO);
+  add(`Fica eleito o Foro de Blumenau/SC para dirimir quaisquer dúvidas oriundas deste instrumento, com renúncia expressa de ambas as partes a qualquer outro, por mais privilegiado que seja.`);
+ }
+ C.push(`E, por estarem assim justos e contratados, assinam o presente em duas vias, de igual teor e para uma só finalidade, sem a presença de testemunhas.`);
+ h+=C.map(x=>`<p>${x}</p>`).join("")+`<p>${localData()}</p>`+sigContrato();return h}
+function pageProcModelo(){const d=cur.d,m=MOD(),P=hoP(),obj=modObjeto(m);let h=`<h1>PROCURAÇÃO</h1>`;
+ h+=`<p><b><u>OUTORGANTE/CONTRATANTE:</u></b> ${qual()};</p><p>${outorgadosOutra()}</p>`;
+ const jef=m.k==="interdicao"?"bem como renunciar valores, ":"bem como renunciar valores para determinação de competência dos Juizados Especiais Federais, estabelecida pela Lei nº 10.259/01 e para fins de emissão de requisição de pequeno valor – RPV aos Tribunais Regionais Federais, ";
+ const extra=m.k==="alvara"?"bem como requerer benefício, cópia de processo de concessão, CNIS, extrato de pagamento, histórico de créditos, protocolar pedidos de certidões perante o INSS, bem como todo e qualquer poder necessário para representar o outorgante perante a Autarquia Previdenciária, ":m.k==="interdicao"?"":"bem como requerer cópia de extrato de FGTS, protocolar pedidos de certidões, bem como todo e qualquer poder necessário para representar o outorgante, ";
+ h+=`<p><b><u>PODERES:</u></b> Pelo presente instrumento particular de mandato, o outorgante nomeia e constitui seus bastante procuradores os outorgados, para com amplos e ilimitados poderes, em conjunto ou separadamente, usar os poderes da cláusula "AD JUDICIA", "AD NEGOCIA" ou "EXTRA JUDICIA" e para o FORO EM GERAL e especialmente para interpor <b><u>${obj}</u></b>, podendo, dito(s), procurador(es) <b><u>variar de ações pelo prazo de doze meses</u></b>, confessar, reconhecer o pedido, transigir, renunciar ao direito sobre o qual se fundarem as ações, ${jef}receber e dar quitação, inclusive levantar valores depositados em nome do outorgante em processos que tramitam nas Varas Federais e Estaduais, nos Juizados Especiais Federais e na Vara da Fazenda, fazer acordos e firmar compromissos, produzir provas, justificações, requerer medidas preventivas, concordar com cálculos, ratificar desistências, representar o outorgante em qualquer instância ou tribunal, ${extra}praticar enfim todos os atos necessários ao fiel e cabal desempenho do presente mandato, exceto receber citações iniciais, podendo dito(s) procurador(es) substabelecer com ou sem reserva de poderes, o que dará o outorgante tudo por bom, firme e válido.</p>`;
+ if(m.k==="tese_sm"||m.k==="irpf")h+=`<p><b>FINALIDADE:</b> ${obj} em face da UNIÃO (Fazenda Nacional).</p>`;
+ if(m.k!=="interdicao"){const pg=m.k==="alvara"?"PAGÁVEL EM UMA ÚNICA VEZ na data do depósito do INSS":UNIAO;
+  h+=`<h3>CONTRATO DE HONORÁRIOS ADVOCATÍCIOS</h3><p>Conforme reza o <b>CONTRATO DE HONORÁRIOS ADVOCATÍCIOS</b>, "2. O contratante pagará ao contratado, a título de HONORÁRIOS, uma importância equivalente a ${perc(P).toUpperCase()} sobre as vantagens auferidas na demanda, bem como sobre as prestações vencidas e vincendas que serão auferidas pelo(a) contratante ao final do processo, quando dos cálculos de liquidação, inclusive sobre eventual complemento positivo, ${pg}."${m.k==="alvara"?"":" A parte contratante autoriza a expedição em separado de RPV ou Precatório em nome da sociedade acima contratada, do valor correspondente aos honorários contratuais ora estabelecidos."}</p>`}
+ h+=`<p>${localData()}</p>`+sig2();return h}
 function pageEntrevista(){const d=cur.d;let h=`<h1>ENTREVISTA – AÇÃO TRABALHISTA</h1>`;
  h+=`<p><b>Autor/Reclamante:</b> ${qual({fone:true})}.</p>`;
  SECTIONS.filter(s=>s.area==="Trabalhista").forEach(s=>{const g=genericLines(s);h+=`<p style="margin-top:10pt"><b><u>${esc(s.t.toUpperCase())}</u></b></p>`+(g||`<p>${PH("NÃO PREENCHIDO")}</p>`)});
@@ -789,6 +930,8 @@ function pageProcSeg(){const d=cur.d;const sg=(d.sg_seguradora||"").trim();
 function pageReqSeg(){const d=cur.d;const sg=(d.sg_seguradora||"").trim();const tipo=(d.sg_tipo||"Vida").toLowerCase();
  return`<p>À<br><b>${sg?esc(sg.toUpperCase()):PH("SEGURADORA / INSTITUIÇÃO")}</b></p><p style="text-align:right">Recebido em: ___ / ___ / ______<br>Por: ______________________</p><p style="margin-top:18pt">Eu, ${qual({eu:true,fone:true})}, venho mui respeitosamente à presença de V. Sa. requerer cópia da Apólice de Seguro de ${esc(tipo)}${d.sg_apolice?` nº ${esc(d.sg_apolice)}`:""}.</p><p>Ainda, não possuindo referidos documentos ou negando-se a fornecê-los, favor justificar seus motivos por meio de DECLARAÇÃO, com carimbo e assinatura do responsável.</p><p>Espera deferimento.</p><p>${localData(true)}</p><p class="c" style="text-align:center;margin-top:36pt">___________________________<br><b>REQUERENTE</b><br>${nomeUp()}</p>`}
 SECTIONS.splice(SECTIONS.findIndex(s=>s.id==="obs"),0,...SECTIONS_AREA);
+/* seções dos modelos próprios logo depois de "Assuntos / pedidos" */
+{const ms=SECTIONS.filter(x=>/^m_/.test(x.id));ms.forEach(x=>SECTIONS.splice(SECTIONS.indexOf(x),1));SECTIONS.splice(SECTIONS.findIndex(x=>x.id==="assuntos")+1,0,...ms)}
 const FIELD={};SECTIONS.forEach(s=>(s.f||[]).forEach(f=>{if(f.k)FIELD[f.k]=f}));
 
 
@@ -869,7 +1012,7 @@ function buscaBase(q){clearTimeout(baseTimer);if(q.length<3||!db)return;const se
  $("#baseRes").innerHTML=`<div class="empty-list" style="padding:10px 10px 4px"><b>Base de clientes</b> · ${res.length?res.length+(res.length>30?" encontrados (mostrando 30)":" encontrado(s)")+" – clique para abrir uma nova ficha já preenchida":"nenhum cliente encontrado"}</div>`+
   res.slice(0,30).map(x=>`<button class="item" data-base="${esc(x[1])}"><span class="n">${esc(x[0])}</span><span class="m">${esc(mask("cpf",x[1]))}${x[2]?" · "+esc(x[2]):""}${x[3]?" · nasc. "+esc(fmtD(x[3])):""}${jaTem.has(x[1])?" · já tem ficha":""}</span></button>`).join("")},250)}
 async function novaDaBase(cpf){if(travaConflito(null))return;if(dirty&&curId)await save();const o=await cliPorCpf(cpf);if(!o){toast("Cliente não encontrado na base");return}
- cur=newFicha();curId=null;dirty=false;$("#app").classList.add("editing");
+ cur=newFicha();curId=null;resetPersiana();dirty=false;$("#app").classList.add("editing");
  const P=cliPending(o);P.fields.forEach(x=>{cur.d[x.k]=x.nv});cliLast=cpf.replace(/\D/g,"");
  pend.base={fields:[],rows:[],flags:{},chips:[],info:P.info,avisos:P.avisos,notes:["Dados preenchidos a partir da base de clientes – confira com o cliente."]};
  setTop();renderEditor();A.scrollTop=0;renderList();onChange();toast("Nova ficha preenchida com os dados da base")}
@@ -886,14 +1029,14 @@ function fieldHTML(f){
  switch(f.t){
   case"textarea":inner=`<textarea id="${id}" data-k="${f.k}" class="${f.big?"big":""}" placeholder="${esc(f.ph||"")}">${esc(v)}</textarea>`;break;
   case"select":inner=`<select id="${id}" data-k="${f.k}"><option value=""></option>${f.o.map(o=>`<option${o===v?" selected":""}>${esc(o)}</option>`).join("")}</select>`;break;
-  case"sn":case"seg":inner=`<div class="sn${f.t==="seg"?" seg":""}" role="group" aria-label="${esc(f.l)}">${(f.t==="seg"?f.o:SN).map(o=>`<button type="button" data-sn="${f.k}" data-v="${o}" class="${o===v?"on":""}" aria-pressed="${o===v}">${o}</button>`).join("")}</div>`;break;
+  case"sn":case"seg":inner=`<div class="sn${f.t==="seg"?" seg":""}" role="group" aria-label="${esc(f.l)}">${(f.t==="seg"?(f.oFn?f.oFn():f.o):SN).map(o=>`<button type="button" data-sn="${f.k}" data-v="${o}" class="${o===v?"on":""}" aria-pressed="${o===v}">${o}</button>`).join("")}</div>`;break;
   case"checks":{const arr=Array.isArray(v)?v:[];inner=`<div class="checks">${(f.oFn?f.oFn():f.o).map(o=>`<button type="button" class="chip${arr.includes(o)?" on":""}" data-ck="${f.k}" data-v="${esc(o)}" aria-pressed="${arr.includes(o)}">${esc(o)}</button>`).join("")}</div>`;break}
   case"rows":{const arr=Array.isArray(v)?v:[];
    inner=`<div class="tblw"><table class="rows"><thead><tr>${f.cols.map(c=>`<th${c.w?` style="width:${c.w}px"`:""}>${esc(c.l)}</th>`).join("")}<th style="width:34px"></th></tr></thead><tbody>${
     arr.map((r,i)=>`<tr>${f.cols.map(c=>`<td>${c.t==="select"?`<select data-row="${f.k}" data-i="${i}" data-c="${c.k}" aria-label="${esc(c.l)}"><option value=""></option>${c.o.map(o=>`<option${o===r[c.k]?" selected":""}>${esc(o)}</option>`).join("")}</select>`:`<input type="${c.t||"text"}" data-row="${f.k}" data-i="${i}" data-c="${c.k}" value="${esc(r[c.k]||"")}" aria-label="${esc(c.l)}">`}</td>`).join("")}<td><button type="button" class="rm" data-rm="${f.k}" data-i="${i}" title="Remover linha" aria-label="Remover linha">×</button></td></tr>`).join("")
    }</tbody></table></div><div><button type="button" class="btn add" data-add="${f.k}">+ Adicionar período</button></div>`;
    return`<div class="f full" data-fk="${f.k}"${hid}><span class="lb">${esc(f.l)}</span>${inner}</div>`}
-  default:inner=`<input id="${id}" type="${f.t||"text"}" data-k="${f.k}" value="${esc(v)}" class="${f.mono?"mono":""}" placeholder="${esc(f.ph||"")}"${f.mask?` data-mask="${f.mask}"`:""}${f.t==="number"?' step="any" inputmode="decimal"':""}>`;
+  default:inner=`<input id="${id}" type="${f.t||"text"}" data-k="${f.k}" value="${esc(v)}" class="${f.mono?"mono":""}" placeholder="${esc(f.ph||"")}"${f.mask?` data-mask="${f.mask}"`:""}${f.secret?' autocomplete="off" spellcheck="false"':""}${f.t==="number"?' step="any" inputmode="decimal"':""}>`;
  }
  const lab=(f.t==="sn"||f.t==="seg"||f.t==="checks")?`<span class="lb">${esc(f.l)}</span>`:`<label for="${id}">${esc(f.l)}</label>`;
  return`<div class="f${w}" data-fk="${f.k}"${hid}>${lab}${inner}${f.note?`<span class="note">${esc(f.note)}</span>`:""}</div>`;
@@ -902,12 +1045,17 @@ function fieldHTML(f){
 const TEMPO_PEDIDOS=["atc","especial","idade"];
 function semTempo(){const A=(cur&&cur.assuntos||[]).filter(k=>areaDoAssunto(k)==="Previdenciário");return A.length>0&&!A.some(k=>TEMPO_PEDIDOS.includes(k))}
 function secVisible(s){if((s.id==="rural"||s.id==="tesp"||s.id==="simul")&&semTempo())return false;if(s.area&&!(s.area===AREA()||(s.area[0]==="!"&&s.area.slice(1)!==AREA())))return false;return !s.spec||(cur.assuntos.includes(s.spec)&&areaDoAssunto(s.spec)===AREA())}
+/* Seções em "persiana": começam recolhidas; clique no título abre/fecha. O estado vale para a ficha aberta. */
+let secAberta={},secVistas=null;
+function resetPersiana(){secAberta={};secVistas=null;tespMsg=""}
+function setSec(id,abre){secAberta[id]=abre;const el=$("#sec_"+id);if(!el)return;el.classList.toggle("fech",!abre);const h=el.querySelector(":scope>header");if(h)h.setAttribute("aria-expanded",abre)}
 function renderEditor(){
  const A=$("#editorArea");
  if(!cur){A.innerHTML=$("#welcomeTpl")?"":A.innerHTML;return}
  const secs=SECTIONS.filter(secVisible);
- const toc=secs.map(s=>`<a href="#" data-goto="${s.id}" class="${s.spec?"spec":""}">${esc(s.spec?AS_SHORT[s.spec]:s.t)}</a>`).join("");
- A.innerHTML=`<div class="wrap"><nav class="toc" aria-label="Seções da ficha">${toc}</nav>${secs.map(sectionHTML).join("")}</div>`;
+ if(secVistas){secs.forEach(s=>{if(s.spec&&!secVistas.has(s.id))secAberta[s.id]=true})}
+ secVistas=new Set(secs.map(s=>s.id));
+ A.innerHTML=`<div class="wrap">${secs.map(sectionHTML).join("")}</div>`;
  updateCalcs();renderAlerts();renderDocs();renderAnexos();Object.keys(pend).forEach(t=>{if($("#rd_"+t))showPending(t)});
  A.querySelectorAll('input[data-mask="cpf"]').forEach(t=>marcaCpf(t,true));
 }
@@ -919,7 +1067,8 @@ function sectionHTML(s){
  else if(s.special==="docs")body=`<div id="docsBox"></div><div class="grid"><div class="f full"><label for="f_docsExtra">Outros documentos solicitados</label><textarea id="f_docsExtra" data-k="docsExtra">${esc(cur.d.docsExtra||"")}</textarea></div></div>`;
  else body=`<div class="grid">${s.f.map(fieldHTML).join("")}</div>`;
  const sub={assuntos:"marque um ou mais; cada pedido abre campos próprios",alertas:"gerados a partir do que foi preenchido – confira antes de agir",docs:"lista montada conforme os pedidos e seções marcados"}[s.id]||"";
- return`<section class="sec${s.spec?" spec":""}" id="sec_${s.id}"${s.drop?` data-drop="${s.drop}"`:""}><header><h2>${esc(s.t)}</h2>${sub?`<small>${sub}</small>`:""}${s.drop?`<small class="drophint">⇩ arraste documentos aqui</small>`:""}</header>${body}</section>`;
+ const fixa=s.id==="area",ab=fixa||!!secAberta[s.id];
+ return`<section class="sec${s.spec?" spec":""}${ab?"":" fech"}" id="sec_${s.id}"${s.drop?` data-drop="${s.drop}"`:""}>${fixa?"<header>":`<header role="button" tabindex="0" aria-expanded="${ab}" data-sec="${s.id}">`}<h2>${esc(s.t)}</h2>${sub?`<small>${sub}</small>`:""}${fixa?"":`<svg class="chev" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M6 9l6 6 6-6"/></svg>`}</header>${body}</section>`;
 }
 function refreshShows(){
  SECTIONS.forEach(s=>(s.f||[]).forEach(f=>{if(!f.show)return;const el=document.querySelector(`[data-fk="${f.k}"]`);if(el)el.hidden=!visible(f)}));
@@ -929,6 +1078,8 @@ function updateCalcs(){
  document.querySelectorAll("[data-calc]").forEach(el=>{
   const c=el.dataset.calc;
   if(c==="base"){if(el.dataset.ready)return;el.dataset.ready=1;el.innerHTML=`<div id="nomeSug"></div><div style="display:flex;gap:8px;align-items:center;flex-wrap:wrap;margin-bottom:6px"><button type="button" class="btn" data-act="tramBuscar">Buscar no Tramitação</button><span id="tramNote" class="note">Preenche o cadastro pelo CPF com os dados do Tramitação Inteligente e mostra os processos do cliente.</span></div><div id="rd_base" style="display:grid;gap:6px"></div>`}
+  if(c==="tesp_tram"){if(el.dataset.ready)return;el.dataset.ready=1;el.innerHTML=`<button type="button" class="btn" data-act="tespTram" style="width:100%">Importar do Tramitação Inteligente</button>`;return}
+  if(c==="tesp_tram_res"){el.innerHTML=tespTramHTML();return}
   if(c==="resumo"){if(el.dataset.ready)return;el.dataset.ready=1;el.innerHTML=resumoHTML()}
   if(c==="simul"){el.innerHTML=simHTML()}
   if(c==="atendente"){const id=d.atendenteId||cur.criadoPor;const nm=nomeU(id);el.innerHTML=!usr?"O registro automático de quem atendeu fica disponível ao abrir a página na sua conta claude.ai.":`Atendido por: <b>${esc(nm||(id?"(carregando…)":"não registrado"))}</b>${id?" · registrado automaticamente":""}${myId&&id!==myId?` <button type="button" class="btn" data-act="souEu" style="padding:3px 9px;margin-left:6px">Fui eu que atendi</button>`:""}`;if(id&&!(id in nomesU))carregarNomes([id]).then(ok=>{if(ok)updateCalcs()})}
@@ -1072,8 +1223,11 @@ A.addEventListener("input",e=>{const t=e.target;if(t.type==="file"||t.dataset.pf
  if(t.dataset.row){const k=t.dataset.row,i=+t.dataset.i;cur.d[k]=cur.d[k]||[];cur.d[k][i]=Object.assign({},cur.d[k][i],{[t.dataset.c]:t.value});onChange();return}
  if(t.dataset.doc!==undefined){cur.docsOk=Object.assign({},cur.docsOk,{[t.dataset.doc]:t.checked});if(!t.checked)delete cur.docsOk[t.dataset.doc];markDirty()}
 });
+A.addEventListener("keydown",e=>{const h=e.target.closest&&e.target.closest(".sec>header[data-sec]");if(h&&e.target===h&&(e.key==="Enter"||e.key===" ")){e.preventDefault();setSec(h.dataset.sec,!secAberta[h.dataset.sec])}});
 A.addEventListener("click",e=>{
- const g=e.target.closest("[data-goto]");if(g){e.preventDefault();const s=$("#sec_"+g.dataset.goto);if(s)s.scrollIntoView({behavior:matchMedia("(prefers-reduced-motion:reduce)").matches?"auto":"smooth",block:"start"});return}
+ const hs=e.target.closest(".sec>header[data-sec]");if(hs){setSec(hs.dataset.sec,!secAberta[hs.dataset.sec]);return}
+ const td=e.target.closest("[data-todas]");if(td){e.preventDefault();const ab=td.dataset.todas==="1";A.querySelectorAll(".sec>header[data-sec]").forEach(h=>setSec(h.dataset.sec,ab));return}
+ const g=e.target.closest("[data-goto]");if(g){e.preventDefault();if(g.dataset.goto!=="area")setSec(g.dataset.goto,true);const s=$("#sec_"+g.dataset.goto);if(s)s.scrollIntoView({behavior:matchMedia("(prefers-reduced-motion:reduce)").matches?"auto":"smooth",block:"start"});return}
  const sn=e.target.closest("[data-sn]");if(sn&&FIELD[sn.dataset.sn]&&FIELD[sn.dataset.sn].t==="seg"){const k=sn.dataset.sn;if((cur.d[k]||FIELD[k].def)===sn.dataset.v)return;cur.d[k]=sn.dataset.v;Object.keys(pend).forEach(x=>delete pend[x]);rerenderKeep();setTop();onChange();return}
  if(sn){const k=sn.dataset.sn;cur.d[k]=cur.d[k]===sn.dataset.v?"":sn.dataset.v;
   sn.parentElement.querySelectorAll("button").forEach(b=>{const on=b.dataset.v===cur.d[k];b.classList.toggle("on",on);b.setAttribute("aria-pressed",on)});refreshShows();renderDocs();onChange();return}
@@ -1105,6 +1259,7 @@ document.addEventListener("click",e=>{
   if(act.dataset.act==="rmAnexo")rmAnexo(+act.dataset.i,act);
   if(act.dataset.act==="cepBuscar")buscarCep(true);
   if(act.dataset.act==="tramBuscar")tramBuscar();
+  if(act.dataset.act==="tespTram")tespTram();
   if(act.dataset.act==="simUsar"){const S=simEngine();const r=S.rows&&S.rows[+act.dataset.i];if(r){if(!cur.assuntos.includes(r.base))cur.assuntos.push(r.base);if(r.base==="atc"&&r.regra)cur.d.atc_regra=r.regra;if(r.base==="idade"&&!cur.d.id_mod)cur.d.id_mod="Urbana";rerenderKeep();onChange();toast(`Pedido ${r.base==="atc"?"de ATC":"de aposentadoria por idade"} marcado${r.regra?" – regra: "+r.regra:""}`)}}
   if(act.dataset.act==="souEu"){cur.d.atendenteId=myId;cur.d.atendente="";const a=$("#f_atendente");if(a)a.value="";onChange();updateCalcs();setTop()}
   if(act.dataset.act==="resumir")resumir();
@@ -1119,11 +1274,11 @@ document.addEventListener("click",e=>{
 });
 document.addEventListener("keydown",e=>{if((e.ctrlKey||e.metaKey)&&e.key.toLowerCase()==="s"&&cur){e.preventDefault();save(true)}});
 $("#in_backup").addEventListener("change",e=>{const f=e.target.files&&e.target.files[0];if(f)lerBackup(f)});
-$("#novaBtn").addEventListener("click",async()=>{if(travaConflito(null))return;if(dirty&&curId)await save();cur=newFicha();curId=null;dirty=false;$("#app").classList.add("editing");setTop();renderEditor();A.scrollTop=0;renderList();const n=$("#f_nome");if(n)n.focus()});
+$("#novaBtn").addEventListener("click",async()=>{if(travaConflito(null))return;if(dirty&&curId)await save();cur=newFicha();curId=null;resetPersiana();dirty=false;$("#app").classList.add("editing");setTop();renderEditor();A.scrollTop=0;renderList();const n=$("#f_nome");if(n)n.focus()});
 
 function travaConflito(id){if(conflito&&cur&&id!==curId){showConflito();toast("Resolva o aviso desta ficha antes de sair dela");return true}conflito=null;hideConflito();return false}
 async function openFicha(id){if(travaConflito(id))return;if(dirty&&curId&&curId!==id)await save();const f=fichas.find(x=>x.id===id);if(!f)return;
- cur=JSON.parse(JSON.stringify({d:f.d||{},assuntos:f.assuntos||[],docsOk:f.docsOk||{},anexos:f.anexos||[],createdAt:f.createdAt,updatedAt:f.updatedAt,criadoPor:f.criadoPor||null,atualizadoPor:f.atualizadoPor||null}));if(cur.d.tipoPedido==="Concessão ou revisão")cur.d.tipoPedido="Concessão e revisão";if(Array.isArray(cur.d.kit_docs))cur.d.kit_docs=cur.d.kit_docs.map(x=>x==="Procuração judicial (+ honorários e insuficiência)"?"Procuração judicial (+ honorários)":x);curId=id;dirty=false;Object.keys(pend).forEach(k=>delete pend[k]);
+ cur=JSON.parse(JSON.stringify({d:f.d||{},assuntos:f.assuntos||[],docsOk:f.docsOk||{},anexos:f.anexos||[],createdAt:f.createdAt,updatedAt:f.updatedAt,criadoPor:f.criadoPor||null,atualizadoPor:f.atualizadoPor||null}));if(cur.d.tipoPedido==="Concessão ou revisão")cur.d.tipoPedido="Concessão e revisão";if(Array.isArray(cur.d.kit_docs))cur.d.kit_docs=cur.d.kit_docs.map(x=>x==="Procuração judicial (+ honorários e insuficiência)"?"Procuração judicial (+ honorários)":x);curId=id;dirty=false;Object.keys(pend).forEach(k=>delete pend[k]);resetPersiana();
  $("#app").classList.add("editing");setTop();renderEditor();A.scrollTop=0;renderList()}
 function closeEditor(){if(dirty&&curId)save();$("#app").classList.remove("editing")}
 
@@ -1265,7 +1420,7 @@ function buildPlain(){
   if(s.special==="alertas"){const a=alerts();if(a.length){L.push("PONTOS DE ATENÇÃO");a.forEach(x=>L.push("• "+x.m.replace(/<[^>]+>/g,"")));L.push("")}return}
   if(s.special==="docs"){L.push("DOCUMENTOS A SOLICITAR");docGroups().forEach(([l,list])=>list.forEach(x=>L.push(`[${cur.docsOk[x]?"x":" "}] ${x}`)));if(d.docsExtra)L.push("Outros: "+d.docsExtra);L.push("");return}
   const lines=[];
-  s.f.forEach(f=>{if(f.calc||!visible(f)||f.k==="transcricao")return;const v=d[f.k];
+  s.f.forEach(f=>{if(f.calc||f.secret||!visible(f)||f.k==="transcricao")return;const v=d[f.k];
    if(f.t==="rows"){const arr=(v||[]).filter(r=>r&&Object.values(r).some(Boolean));if(arr.length){lines.push(f.l+":");arr.forEach((r,i)=>lines.push(`  ${i+1}. `+f.cols.map(c=>r[c.k]?`${c.l}: ${c.t==="date"?fmtD(r[c.k]):r[c.k]}`:"").filter(Boolean).join(" | ")))}return}
    const t=valText(f,v);if(t)lines.push(`${f.l}: ${t}`)});
   if(s.id==="cad"){const a=ageAt(d.nascimento);if(a!=null)lines.push("Idade: "+a+" anos")}
@@ -1308,12 +1463,13 @@ function pedidoAuto(){const d=cur.d,ar=AREA(),A=cur.assuntos.filter(k=>areaDoAss
   case"acid":return"AUXÍLIO-ACIDENTE";
   case"pensao":return"PENSÃO POR MORTE";
   case"bpc":return(d.bpc_mod||"").includes("idosa")?"BENEFÍCIO ASSISTENCIAL À PESSOA IDOSA (BPC/LOAS)":(d.bpc_mod||"").includes("deficiência")?"BENEFÍCIO ASSISTENCIAL À PESSOA COM DEFICIÊNCIA (BPC/LOAS)":"BENEFÍCIO ASSISTENCIAL (BPC/LOAS)";
-  case"reclusao":return"AUXÍLIO-RECLUSÃO"}});
+  case"reclusao":return"AUXÍLIO-RECLUSÃO";
+  case"m_alvara":return"ALVARÁ JUDICIAL"}}).filter(Boolean);
  const t=(d.tipoPedido||"Concessão").toUpperCase().replace("CONCESSÃO OU REVISÃO","CONCESSÃO E REVISÃO");
  return t+" DE "+nomes.join(" E/OU ");}
 function pedidoFinal(){return(cur.d.pedidoTexto||"").trim()||pedidoAuto()}
 function pedidoHTML(){const p=pedidoFinal();return p?`<b>${esc(p.toUpperCase())}</b>`:PH("PEDIDO")}
-function kitPendencias(){const d=cur.d,miss=[],r=repInfo();[["nome","nome"],["cpf","CPF"],...(r?[["rep_parentesco","parentesco do representante"],["rep_nome","nome do representante"],["rep_cpf","CPF do representante"],["rep_estadoCivil","estado civil do representante"],["rep_profissao","profissão do representante"]]:[["estadoCivil","estado civil"],["profissao","profissão"]]),["endereco","endereço"],["numero","nº"],["bairro","bairro"],["cidade","cidade"],["cep","CEP"],["telefone","telefone"]].forEach(([k,l])=>{if(!d[k])miss.push(l)});if(!cur.assuntos.length&&!d.pedidoTexto)miss.push("pedido");return miss.length?"Faltam: "+miss.join(", ")+".":"Dados de qualificação completos."}
+function kitPendencias(){const d=cur.d,miss=[],r=repInfo();[["nome","nome"],["cpf","CPF"],...(r?[["rep_parentesco","parentesco do representante"],["rep_nome","nome do representante"],["rep_cpf","CPF do representante"],["rep_estadoCivil","estado civil do representante"],["rep_profissao","profissão do representante"]]:[["estadoCivil","estado civil"],["profissao","profissão"]]),["endereco","endereço"],["numero","nº"],["bairro","bairro"],["cidade","cidade"],["cep","CEP"],["telefone","telefone"]].forEach(([k,l])=>{if(!d[k])miss.push(l)});if(!MOD()&&!cur.assuntos.length&&!d.pedidoTexto)miss.push("pedido");return miss.length?"Faltam: "+miss.join(", ")+".":"Dados de qualificação completos."}
 function sig2(){return`<table class="sig" style="width:100%;margin-top:36pt;border-collapse:collapse"><tr><td style="width:50%;text-align:center;vertical-align:top;border:none">________________________________<br><b>OUTORGANTE/CONTRATANTE</b><br>${sigNome()}</td><td style="width:50%;text-align:center;vertical-align:top;border:none">________________________________<br><b>OUTORGADO/CONTRATADO</b><br></td></tr></table>`}
 function sig1(cap){return`<p class="c" style="text-align:center;margin-top:36pt">___________________________________________<br>${cap?"<b>"+cap+"</b><br>":""}${sigNome()}</p>`}
 const B=(l,v)=>`<p><b>${l}</b> ${v}</p>`;
@@ -1321,7 +1477,7 @@ function rowsText(f,arr){return arr.filter(r=>r&&Object.values(r).some(Boolean))
 function genericLines(sec,skip){const d=cur.d;let h="";(sec.f||[]).forEach(f=>{if(f.calc||!f.k||(skip&&skip.includes(f.k))||!visible(f))return;const v=d[f.k];
  if(f.t==="rows"){const L=rowsText(f,v||[]);if(L.length)h+=`<p><b>${esc(f.l)}:</b><br>${L.map((x,i)=>`${i+1} – ${esc(x.toUpperCase())}`).join("<br>")}</p>`;return}
  const t=valText(f,v);if(t)h+=B(esc(f.l)+":",esc(t).replace(/\n/g,"<br>"));});return h}
-function pageFicha(){if(AREA()!=="Previdenciário")return pageFichaOutra();const d=cur.d;const age=ageAt(d.nascimento,d.kit_data||d.dataAtend);let h=`<h1>FICHA DE ATENDIMENTO</h1>`;
+function pageFicha(){if(MOD())return pageFichaModelo();if(AREA()!=="Previdenciário")return pageFichaOutra();const d=cur.d;const age=ageAt(d.nascimento,d.kit_data||d.dataAtend);let h=`<h1>FICHA DE ATENDIMENTO</h1>`;
  h+=`<p>${qual({tel:true})}.</p>`;
  h+=`<p>Requer que o escritório ${esc(OFFICE.curto)} ingresse com Requerimento Administrativo e/ou Ação Previdenciária de ${pedidoHTML()}.</p><p></p>`;
  h+=B("Idade:",age!=null?age+" anos.":PH("DATA DE NASCIMENTO"));
@@ -1411,7 +1567,7 @@ function pageTermo(){const d=cur.d;const t=d.kit_tutela;const x=v=>t===v?"( X )"
  <p class="c" style="text-align:center"><b>${g("Sim")} SIM</b>&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;<b>${g("Não")} NÃO</b></p>
  <p>Declaro ter pleno conhecimento dos demais itens do contrato.</p><p>E por estar ciente e concordar com o acima declarado, assino o presente.</p>
  <p>${localData()}</p>${sig1()}`}
-const PAGES={ficha:pageFicha,entrevista:pageEntrevista,procSeg:pageProcSeg,reqSeg:pageReqSeg,contrato:()=>AREA()==="Previdenciário"?pageContrato():pageContratoOutra(),procuracao:()=>AREA()==="Previdenciário"?pageProcuracao():pageProcOutra(),hipo:pageHipo,resid:pageResid,procInss:pageProcInss,termo:pageTermo};
+const PAGES={ficha:pageFicha,entrevista:pageEntrevista,procSeg:pageProcSeg,reqSeg:pageReqSeg,contrato:()=>MOD()?pageContratoModelo():AREA()==="Previdenciário"?pageContrato():pageContratoOutra(),procuracao:()=>MOD()?pageProcModelo():AREA()==="Previdenciário"?pageProcuracao():pageProcOutra(),hipo:pageHipo,resid:pageResid,procInss:pageProcInss,termo:pageTermo};
 function kitSelected(){const sel=Array.isArray(cur.d.kit_docs)?cur.d.kit_docs:FIELD.kit_docs.def;return kitDaArea().filter(x=>sel.includes(x.l)||(x.k==="procuracao"&&sel.includes("Procuração judicial (+ honorários e insuficiência)")))}
 function preview(){if(!cur)return;const s=kitSelected();$("#prevBody").innerHTML=s.length?s.map(x=>`<div class="paper"><div style="text-align:center;margin:-16px 0 16px"><img src="${LOGO_DOC}" alt="Buss &amp; Hackbarth Advogados" style="width:106px;height:auto"></div>${PAGES[x.k]()}</div>`).join(""):`<div class="paper"><p>Nenhum documento marcado em "Documentos para assinatura".</p></div>`;$("#prev").hidden=false;$("#prevBody").scrollTop=0}
 /* ---------- exportação Word (.docx) e PDF ---------- */
@@ -1433,19 +1589,30 @@ function toBlocks(html){const box=document.createElement("div");box.innerHTML=ht
  return out}
 /* formatação por documento (modelo ajustado pelo Dr. Pierre em 04/11/2026) */
 const KIT_PERFIL={ficha:"ficha",contrato:"contrato",procuracao:"proc"};
-function kitBlocks(){return kitSelected().map(x=>{const bl=toBlocks(PAGES[x.k]());bl.pf=KIT_PERFIL[x.k]||"";return bl})}
+function kitBlocks(){return kitSelected().map(x=>{const bl=toBlocks(PAGES[x.k]());bl.pf=KIT_PERFIL[x.k]||"";bl.doc=x.k;return bl})}
+/* Formato do Word ajustado pelo Dr. Pierre em 25/11/2026 (para cada documento caber nas suas páginas):
+   títulos – ficha 13,5; contrato e procuração 12; declarações e procuração do INSS 13; demais 14 (como antes) · procuração inteira em 10,5 ·
+   ficha: duas linhas em branco entre a data e a assinatura · contrato: data em espaço duplo, sem o espaço extra antes das assinaturas ·
+   declaração de residência: duas linhas antes do título e uma depois · margem superior 2,5 cm */
+const TIT_SZ={ficha:27,contrato:24,proc:24},TIT_DOC={hipo:26,resid:26,procInss:26};
+const titSz=(pf,doc)=>TIT_DOC[doc]||TIT_SZ[pf]||28;
+const ehAssinatura=b=>!!b&&(b.k==="sig"||(!b.k||b.k==="p")&&!!b.runs&&!!b.runs.length&&/^_{5,}/.test(b.runs[0].t||""));
 const xe=s=>s.replace(/&/g,"&amp;").replace(/</g,"&lt;").replace(/>/g,"&gt;");
 function docxRun(r,sz){if(r.br)return"<w:r><w:br/></w:r>";let p="";if(r.b)p+="<w:b/>";if(r.i)p+="<w:i/>";if(sz)p+=`<w:sz w:val="${sz}"/><w:szCs w:val="${sz}"/>`;if(r.hl)p+='<w:highlight w:val="yellow"/>';if(r.u)p+='<w:u w:val="single"/>';return`<w:r>${p?`<w:rPr>${p}</w:rPr>`:""}<w:t xml:space="preserve">${xe(r.t)}</w:t></w:r>`}
-function docxPara(b,brk,pf){const cmp=pf==="proc",SL=' w:line="240" w:lineRule="auto"',Z=cmp?23:pf==="contrato"?22:0,run=r=>docxRun(r,Z);const R=b.runs?b.runs.map(run).join(""):"";
- const SP=cmp?`<w:spacing w:before="0" w:after="40"${SL}/>`:pf==="ficha"?`<w:spacing w:after="0"${SL}/>`:pf==="contrato"?`<w:spacing${SL}/>`:"";
- if(b.k==="h1")return`<w:p><w:pPr>${brk?"<w:pageBreakBefore/>":""}<w:jc w:val="center"/><w:spacing w:after="${cmp?120:280}"/></w:pPr>${b.runs.map(r=>docxRun(Object.assign({},r,{b:1,u:1}),cmp?24:28)).join("")}</w:p>`;
+function docxPara(b,brk,pf,nx,docK){const cmp=pf==="proc",SL=' w:line="240" w:lineRule="auto"',Z=cmp?21:pf==="contrato"?22:0,run=r=>docxRun(r,Z);
+ const antesAss=ehAssinatura(nx)&&b.k!=="sig"&&b.k!=="h1"&&b.k!=="h3";
+ let runs=b.runs;if(pf==="ficha"&&antesAss&&runs&&runs.length)runs=runs.concat([{br:1},{br:1}]);
+ const R=runs?runs.map(run).join(""):"";
+ const SP=cmp?`<w:spacing w:before="0" w:after="40"${SL}/>`:pf==="ficha"?`<w:spacing w:after="0"${SL}/>`:pf==="contrato"?(antesAss&&nx.k==="sig"?'<w:spacing w:line="480" w:lineRule="auto"/>':`<w:spacing${SL}/>`):"";
+ if(b.k==="h1"){const TS=titSz(pf,docK),tr=docK==="resid"?[{br:1},{br:1}].concat(b.runs,[{br:1}]):b.runs;
+  return`<w:p><w:pPr>${brk?"<w:pageBreakBefore/>":""}<w:jc w:val="center"/><w:spacing w:after="${cmp?120:280}"/></w:pPr>${tr.map(r=>r.br?`<w:r><w:rPr><w:b/><w:sz w:val="${TS}"/><w:szCs w:val="${TS}"/><w:u w:val="single"/></w:rPr><w:br/></w:r>`:docxRun(Object.assign({},r,{b:1,u:1}),TS)).join("")}</w:p>`}
  if(b.k==="h3")return`<w:p><w:pPr><w:jc w:val="center"/><w:spacing w:before="${cmp?120:320}" w:after="${cmp?60:160}"${pf?SL:""}/></w:pPr>${b.runs.map(r=>docxRun(Object.assign({},r,{b:1,u:1}),Z)).join("")}</w:p>`;
- if(b.k==="sig"){const CZ=cmp?20:Z;const cell=c=>`<w:tc><w:tcPr><w:tcW w:w="5233" w:type="dxa"/></w:tcPr><w:p><w:pPr><w:jc w:val="center"/><w:spacing w:after="0"${pf?SL:""}/></w:pPr>${c.map(r=>docxRun(r,CZ)).join("")}</w:p></w:tc>`;
-  const SZ=cmp?12:Z;return`<w:p><w:pPr><w:spacing w:before="${cmp?160:480}" w:after="0"${pf?SL:""}/>${SZ?`<w:rPr><w:sz w:val="${SZ}"/></w:rPr>`:""}</w:pPr></w:p><w:tbl><w:tblPr><w:tblW w:w="10466" w:type="dxa"/><w:tblBorders><w:top w:val="nil"/><w:left w:val="nil"/><w:bottom w:val="nil"/><w:right w:val="nil"/><w:insideH w:val="nil"/><w:insideV w:val="nil"/></w:tblBorders></w:tblPr><w:tblGrid><w:gridCol w:w="5233"/><w:gridCol w:w="5233"/></w:tblGrid><w:tr><w:trPr><w:cantSplit/></w:trPr>${b.cols.map(cell).join("")}</w:tr></w:tbl>`}
+ if(b.k==="sig"){const CZ=cmp?21:Z;const cell=c=>`<w:tc><w:tcPr><w:tcW w:w="5233" w:type="dxa"/></w:tcPr><w:p><w:pPr><w:jc w:val="center"/><w:spacing w:after="0"${pf?SL:""}/></w:pPr>${c.map(r=>docxRun(r,CZ)).join("")}</w:p></w:tc>`;
+  const SZ=cmp?21:Z;return`${pf==="contrato"?"":`<w:p><w:pPr><w:spacing w:before="${cmp?160:480}" w:after="0"${pf?SL:""}/>${SZ?`<w:rPr><w:sz w:val="${SZ}"/></w:rPr>`:""}</w:pPr></w:p>`}<w:tbl><w:tblPr><w:tblW w:w="10466" w:type="dxa"/><w:tblBorders><w:top w:val="nil"/><w:left w:val="nil"/><w:bottom w:val="nil"/><w:right w:val="nil"/><w:insideH w:val="nil"/><w:insideV w:val="nil"/></w:tblBorders></w:tblPr><w:tblGrid><w:gridCol w:w="5233"/><w:gridCol w:w="5233"/></w:tblGrid><w:tr><w:trPr><w:cantSplit/></w:trPr>${b.cols.map(cell).join("")}</w:tr></w:tbl>`}
  const GAP=cmp?`<w:spacing w:before="160" w:after="40"${SL}/>`:pf?SP:'<w:spacing w:before="400"/>';
  return`<w:p><w:pPr><w:jc w:val="${b.center?"center":"both"}"/>${b.gap?GAP:SP}${b.indent?'<w:ind w:firstLine="960"/>':""}${Z&&!R?`<w:rPr><w:sz w:val="${Z}"/></w:rPr>`:""}</w:pPr>${R}</w:p>`}
 async function buildDocx(){await loadScript(LIBS.jszip);const z=new JSZip();
- const body=kitBlocks().map((bl,i)=>bl.map((b,j)=>docxPara(b,i>0&&j===0,bl.pf)).join("")).join("");
+ const body=kitBlocks().map((bl,i)=>bl.map((b,j)=>docxPara(b,i>0&&j===0,bl.pf,bl[j+1],bl.doc)).join("")).join("");
  const W='xmlns:w="http://schemas.openxmlformats.org/wordprocessingml/2006/main"';
  z.file("[Content_Types].xml",'<?xml version="1.0" encoding="UTF-8" standalone="yes"?><Types xmlns="http://schemas.openxmlformats.org/package/2006/content-types"><Default Extension="rels" ContentType="application/vnd.openxmlformats-package.relationships+xml"/><Default Extension="xml" ContentType="application/xml"/><Default Extension="jpg" ContentType="image/jpeg"/><Override PartName="/word/header1.xml" ContentType="application/vnd.openxmlformats-officedocument.wordprocessingml.header+xml"/><Override PartName="/word/document.xml" ContentType="application/vnd.openxmlformats-officedocument.wordprocessingml.document.main+xml"/><Override PartName="/word/styles.xml" ContentType="application/vnd.openxmlformats-officedocument.wordprocessingml.styles+xml"/></Types>');
  z.file("_rels/.rels",'<?xml version="1.0" encoding="UTF-8" standalone="yes"?><Relationships xmlns="http://schemas.openxmlformats.org/package/2006/relationships"><Relationship Id="rId1" Type="http://schemas.openxmlformats.org/officeDocument/2006/relationships/officeDocument" Target="word/document.xml"/></Relationships>');
@@ -1455,17 +1622,18 @@ async function buildDocx(){await loadScript(LIBS.jszip);const z=new JSZip();
  const CX=1005840,CY=695706;
  z.file("word/header1.xml",`<?xml version="1.0" encoding="UTF-8" standalone="yes"?><w:hdr ${W} xmlns:r="http://schemas.openxmlformats.org/officeDocument/2006/relationships" xmlns:wp="http://schemas.openxmlformats.org/drawingml/2006/wordprocessingDrawing" xmlns:a="http://schemas.openxmlformats.org/drawingml/2006/main" xmlns:pic="http://schemas.openxmlformats.org/drawingml/2006/picture"><w:p><w:pPr><w:jc w:val="center"/><w:spacing w:after="0"/></w:pPr><w:r><w:drawing><wp:inline distT="0" distB="0" distL="0" distR="0"><wp:extent cx="${CX}" cy="${CY}"/><wp:docPr id="1" name="Logo Buss e Hackbarth"/><wp:cNvGraphicFramePr><a:graphicFrameLocks noChangeAspect="1"/></wp:cNvGraphicFramePr><a:graphic><a:graphicData uri="http://schemas.openxmlformats.org/drawingml/2006/picture"><pic:pic><pic:nvPicPr><pic:cNvPr id="0" name="logo.jpg"/><pic:cNvPicPr/></pic:nvPicPr><pic:blipFill><a:blip r:embed="rId1"/><a:stretch><a:fillRect/></a:stretch></pic:blipFill><pic:spPr><a:xfrm><a:off x="0" y="0"/><a:ext cx="${CX}" cy="${CY}"/></a:xfrm><a:prstGeom prst="rect"><a:avLst/></a:prstGeom></pic:spPr></pic:pic></a:graphicData></a:graphic></wp:inline></w:drawing></w:r></w:p></w:hdr>`);
  z.file("word/styles.xml",`<?xml version="1.0" encoding="UTF-8" standalone="yes"?><w:styles ${W}><w:docDefaults><w:rPrDefault><w:rPr><w:rFonts w:ascii="Bookman Old Style" w:hAnsi="Bookman Old Style" w:eastAsia="Bookman Old Style" w:cs="Bookman Old Style"/><w:sz w:val="24"/><w:szCs w:val="22"/><w:lang w:val="pt-BR"/></w:rPr></w:rPrDefault><w:pPrDefault><w:pPr><w:spacing w:after="160" w:line="276" w:lineRule="auto"/></w:pPr></w:pPrDefault></w:docDefaults><w:style w:type="paragraph" w:default="1" w:styleId="Normal"><w:name w:val="Normal"/></w:style></w:styles>`);
- z.file("word/document.xml",`<?xml version="1.0" encoding="UTF-8" standalone="yes"?><w:document ${W} xmlns:r="http://schemas.openxmlformats.org/officeDocument/2006/relationships"><w:body>${body}<w:sectPr><w:headerReference w:type="default" r:id="rId2"/><w:pgSz w:w="11906" w:h="16838"/><w:pgMar w:top="1680" w:right="720" w:bottom="720" w:left="720" w:header="360" w:footer="0" w:gutter="0"/></w:sectPr></w:body></w:document>`);
+ z.file("word/document.xml",`<?xml version="1.0" encoding="UTF-8" standalone="yes"?><w:document ${W} xmlns:r="http://schemas.openxmlformats.org/officeDocument/2006/relationships"><w:body>${body}<w:sectPr><w:headerReference w:type="default" r:id="rId2"/><w:pgSz w:w="11906" w:h="16838"/><w:pgMar w:top="1418" w:right="720" w:bottom="720" w:left="720" w:header="360" w:footer="0" w:gutter="0"/></w:sectPr></w:body></w:document>`);
  return z.generateAsync({type:"blob",mimeType:"application/vnd.openxmlformats-officedocument.wordprocessingml.document"})}
 function pdfRuns(rs){return rs.map(r=>r.br?{text:"\n"}:Object.assign({text:r.t},r.b?{bold:true}:{},r.i?{italics:true}:{},r.u?{decoration:"underline"}:{},r.hl?{background:"#ffef5c"}:{}))}
 async function buildPdf(){await loadScript(LIBS.pdfmake);await loadScript(LIBS.vfs);const content=[];
- kitBlocks().forEach((bl,i)=>bl.forEach((b,j)=>{const brk=i>0&&j===0?{pageBreak:"before"}:{};const pf=bl.pf,cm=pf==="proc",fi=pf==="ficha",fs=pf==="contrato"?10:undefined;
-  if(b.k==="h1")content.push(Object.assign({text:pdfRuns(b.runs),fontSize:13,bold:true,decoration:"underline",alignment:"center",margin:[0,0,0,cm?8:14]},brk));
+ kitBlocks().forEach((bl,i)=>bl.forEach((b,j)=>{const brk=i>0&&j===0?{pageBreak:"before"}:{};const pf=bl.pf,cm=pf==="proc",fi=pf==="ficha",fs=pf==="contrato"?10:cm?10.5:undefined;
+  const nx=bl[j+1],antesAss=ehAssinatura(nx)&&b.k!=="sig"&&b.k!=="h1"&&b.k!=="h3";
+  if(b.k==="h1")content.push(Object.assign({text:pdfRuns(b.runs),fontSize:titSz(pf,bl.doc)/2,bold:true,decoration:"underline",alignment:"center",margin:[0,bl.doc==="resid"?28:0,0,(cm?8:14)+(bl.doc==="resid"?14:0)]},brk));
   else if(b.k==="h3")content.push({text:pdfRuns(b.runs),bold:true,decoration:"underline",alignment:"center",margin:cm?[0,8,0,4]:[0,14,0,8]});
-  else if(b.k==="sig")content.push({columns:b.cols.map(c=>({text:pdfRuns(c),alignment:"center",fontSize:cm?9.5:fs||9.5})),columnGap:16,margin:[0,cm?22:34,0,0],unbreakable:true});
-  else{const t=pdfRuns(b.runs);content.push(Object.assign({text:t.length?t:" ",alignment:b.center?"center":"justify",leadingIndent:b.indent?48:0,margin:[0,b.gap&&!fi?(cm?12:22):0,0,cm?4:fi?0:7],lineHeight:cm||fi||fs?1.1:1.2},fs?{fontSize:fs}:{}))}
+  else if(b.k==="sig")content.push({columns:b.cols.map(c=>({text:pdfRuns(c),alignment:"center",fontSize:fs||9.5})),columnGap:16,margin:[0,cm?22:pf==="contrato"?0:34,0,0],unbreakable:true});
+  else{const t=pdfRuns(b.runs);const extra=antesAss&&fi?26:antesAss&&pf==="contrato"&&nx.k==="sig"?12:0;content.push(Object.assign({text:t.length?t:" ",alignment:b.center?"center":"justify",leadingIndent:b.indent?48:0,margin:[0,b.gap&&!fi?(cm?12:22):0,0,(cm?4:fi?0:7)+extra],lineHeight:pf==="contrato"&&extra?2:cm||fi||fs?1.1:1.2},fs?{fontSize:fs}:{}))}
  }));
- const doc=pdfMake.createPdf({pageSize:"A4",pageMargins:[40,92,40,40],images:{logo:LOGO_DOC},header:()=>({image:"logo",width:84,alignment:"center",margin:[0,16,0,0]}),info:{title:"Kit – "+(cur.d.nome||"cliente")},defaultStyle:{fontSize:10.5,lineHeight:1.2},content});
+ const doc=pdfMake.createPdf({pageSize:"A4",pageMargins:[40,80,40,40],images:{logo:LOGO_DOC},header:()=>({image:"logo",width:84,alignment:"center",margin:[0,16,0,0]}),info:{title:"Kit – "+(cur.d.nome||"cliente")},defaultStyle:{fontSize:10.5,lineHeight:1.2},content});
  return new Promise((res,rej)=>{try{doc.getBlob(res)}catch(e){rej(e)}})}
 async function copyText(){const t=buildPlain();try{await navigator.clipboard.writeText(t);toast("Texto da ficha copiado")}catch(e){const ta=document.createElement("textarea");ta.value=t;ta.style.cssText="position:fixed;left:-9999px";document.body.appendChild(ta);ta.select();try{document.execCommand("copy");toast("Texto da ficha copiado")}catch(_){toast("Não foi possível copiar")}ta.remove()}}
 let exporting=false;
@@ -1817,6 +1985,32 @@ async function tramBuscar(){if(!pode("tramitacao")){tramNote("Seu usuário não 
   cur.d.tram_id=c.id;pend.base=tramPending(c,L);showPending("base");
   tramNote(`Encontrado no Tramitação: <b>${esc(c.name||"")}</b>${it.length>1?` (há ${it.length} cadastros com este CPF; mostrando o primeiro)`:""}. Confira e aplique abaixo.`,"ok")}
  catch(e){tramNote(tramErr(e),"bad")}finally{tramBusy=false}}
+
+/* ---------- Tempo especial: Análises de Atividade Especial do cliente no Tramitação ----------
+   O conector devolve só os dados de cada análise (situação, data e link), não os períodos calculados. */
+let tespMsg="",tespBusy=false;
+const TESP_NOVA="https://planilha.tramitacaointeligente.com.br/planilhas/nova/analise-atividade-especial";
+function tespTramHTML(){const L=Array.isArray(cur.d.tesp_tram)?cur.d.tesp_tram:null;let h="";
+ if(tespMsg)h+=`<div class="note" style="margin-bottom:6px">${tespMsg}</div>`;
+ if(L&&L.length)h+=`<div><b style="font-family:inherit">Análises de Atividade Especial no Tramitação</b>${cur.d.tesp_tram_em?` <span class="note">(importado em ${esc(fmtD(cur.d.tesp_tram_em))})</span>`:""}</div>`+L.map(a=>`<div class="tram-an"><span>${esc(a.titulo||"Análise")}</span><span class="note">${esc(a.situacao||"")}${a.data?" · atualizada em "+esc(fmtD(a.data)):""}</span>${/^https:\/\//.test(a.url||"")?`<a href="${esc(a.url)}" target="_blank" rel="noopener">Abrir no Tramitação</a>`:""}</div>`).join("");
+ else if(L)h+=`<div>Nenhuma Análise de Atividade Especial deste cliente no Tramitação. <a href="${TESP_NOVA}" target="_blank" rel="noopener">Iniciar uma análise</a></div>`;
+ return h}
+function tespSet(m){tespMsg=m;const el=document.querySelector('[data-calc="tesp_tram_res"]');if(el)el.innerHTML=tespTramHTML()}
+async function tespTram(){if(!pode("tramitacao")){tespSet("Seu usuário não tem acesso ao Tramitação.");return}
+ const d=String(cur.d.cpf||"").replace(/\D/g,"");
+ if(!cur.d.tram_id&&(d.length!==11||!cpfOk(d))){tespSet("Preencha um CPF válido no Cadastro para buscar o cliente no Tramitação.");return}
+ if(!mcp){tespSet("A importação do Tramitação só funciona com a ficha aberta na sua conta claude.ai.");return}
+ if(tespBusy)return;tespBusy=true;tespSet("Consultando o Tramitação…");
+ try{let id=cur.d.tram_id;
+  if(!id){let R=await tcall("customer_analytics",{filters:[{field:"cpf_cnpj",op:"eq",value:d}],limit:5});let it=(R&&R.items)||[];
+   if(!it.length){R=await tcall("customer_analytics",{filters:[{field:"cpf_cnpj",op:"eq",value:mask("cpf",d)}],limit:5});it=(R&&R.items)||[]}
+   if(!it.length){tespSet("CPF não cadastrado no Tramitação Inteligente.");return}id=it[0].id}
+  const R=await tcall("spreadsheets",{command:"list",customer_id:id,kind:"analise_atividade_especial",limit:20});
+  const sit={complete:"concluída",completed:"concluída",processing:"em andamento",pending:"pendente",failed:"com erro",draft:"rascunho"};
+  cur.d.tram_id=id;cur.d.tesp_tram=((R&&R.items)||[]).map(x=>({id:x.id,titulo:x.title||"",situacao:sit[x.analysis_status]||x.analysis_status||"",data:String(x.updated_at||"").slice(0,10),url:x.url||""}));
+  cur.d.tesp_tram_em=new Date().toISOString().slice(0,10);
+  tespMsg=cur.d.tesp_tram.length?"":"";onChange();tespSet("")}
+ catch(e){tespSet(tramErr(e))}finally{tespBusy=false}}
 
 /* ---------- representante legal: busca pelo CPF na base de clientes e no Tramitação ---------- */
 let repLast="";

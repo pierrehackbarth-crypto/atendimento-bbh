@@ -107,7 +107,7 @@ main{padding-block:8px 64px}
 .tribhead{font-size:11px;letter-spacing:.09em;text-transform:uppercase;font-weight:700;color:var(--muted);padding:8px 0 6px;display:flex;gap:8px;align-items:center}
 .tribhead::after{content:"";flex:1;height:1px;background:var(--line)}
 .table{background:var(--surface);border:1px solid var(--line);border-radius:10px;overflow:hidden}
-.row{display:grid;grid-template-columns:6px 210px minmax(0,1.25fr) minmax(0,1fr) 150px minmax(170px,1.1fr) auto 34px;align-items:center;gap:0 14px;border-top:1px solid var(--line);padding-right:8px;min-height:58px}
+.row{display:grid;grid-template-columns:6px 210px minmax(0,1.25fr) minmax(0,1fr) 150px minmax(170px,1.1fr) auto auto;align-items:center;gap:0 14px;border-top:1px solid var(--line);padding-right:8px;min-height:58px}
 .row:first-child{border-top:0}
 .row .stripe{align-self:stretch;background:transparent;border-right:1px dashed var(--line-strong)}
 .row.e1 .stripe{background:var(--eq1);border:0} .row.e2 .stripe{background:var(--eq2-stripe);border:0}
@@ -144,6 +144,19 @@ main{padding-block:8px 64px}
 .prov:hover{border-color:var(--line-strong)}
 .prov:focus{background:var(--surface);border-color:var(--accent);outline:none}
 .prov::placeholder{color:var(--faint)}
+.provw{position:relative;display:flex;align-items:center}
+.provw .prov{padding-right:32px;text-overflow:ellipsis}
+.provbtn{position:absolute;right:3px;top:50%;transform:translateY(-50%);width:26px;height:26px;border:0;border-radius:5px;background:transparent;color:var(--muted);display:inline-flex;align-items:center;justify-content:center}
+.provbtn:hover{background:var(--surface);color:var(--fg)}
+.provbtn svg{width:15px;height:15px}
+#provPop{position:fixed;z-index:40;width:min(440px,calc(100vw - 32px));background:var(--surface);border:1px solid var(--line-strong);border-radius:10px;box-shadow:var(--shadow);padding:12px;display:flex;flex-direction:column;gap:8px}
+#provPop .pph{font-size:11px;letter-spacing:.06em;text-transform:uppercase;color:var(--muted);font-weight:600}
+#provPop textarea{width:100%;min-height:120px;border:1px solid var(--line-strong);border-radius:7px;padding:8px 10px;background:var(--surface);color:var(--fg);font-size:13.5px;line-height:1.5;resize:vertical}
+#provPop textarea:focus{border-color:var(--accent);outline:none}
+#provPop .ppsug{display:flex;flex-wrap:wrap;gap:6px;max-height:110px;overflow:auto}
+#provPop .ppsug button{border:1px solid var(--line-strong);background:var(--surface-2);border-radius:999px;padding:2px 10px;font-size:12px;max-width:100%;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+#provPop .ppsug button:hover{border-color:var(--accent)}
+#provPop .ppf{display:flex;gap:8px;justify-content:flex-end}
 .eqt{display:inline-flex;border:1px solid var(--line-strong);border-radius:7px;overflow:hidden;height:30px}
 .eqt button{border:0;background:var(--surface);min-width:44px;padding:0 8px;font-size:12px;font-weight:700;color:var(--muted)}
 .eqt button:disabled{cursor:not-allowed}
@@ -154,12 +167,28 @@ main{padding-block:8px 64px}
 .eqt button.b2[aria-pressed="true"]{background:var(--eq2);color:var(--eq2-on)}
 .eqt button.b0{width:auto;padding:0 10px;font-weight:600}
 .eqt button.b0[aria-pressed="true"]{background:var(--surface-2);color:var(--fg)}
+.c-eq{display:flex;flex-direction:column;align-items:flex-start;gap:5px}
+select.resp{height:26px;max-width:150px;border:1px solid var(--line-strong);border-radius:6px;background:var(--surface);color:var(--fg);font-size:12px;padding:0 4px}
+select.resp.vazio{color:var(--faint)}
+select.resp.auto{font-style:italic;border-style:dashed}
+.plist{display:flex;flex-direction:column;gap:6px;margin:6px 0 8px}
+.plist .pr{display:grid;grid-template-columns:minmax(0,1fr) 32px;gap:6px}
+.plist input{border:1px solid var(--line-strong);border-radius:6px;padding:5px 8px;background:var(--surface);color:var(--fg);font-size:13px}
+.pq{font-size:13px;display:flex;align-items:center;gap:6px}
+.rule select.rresp,.rc select.rresp{height:30px;border:1px solid var(--line-strong);border-radius:6px;background:var(--surface);color:var(--fg);font-size:12px;max-width:150px}
 .eqt.auto button[aria-pressed="true"]{background-image:repeating-linear-gradient(135deg,rgba(255,255,255,.22) 0 3px,transparent 3px 7px)}
 .done-t{display:inline-flex;align-items:center;gap:7px;font-size:12.5px;font-weight:500;color:var(--muted);cursor:pointer;user-select:none;border:1px solid var(--line-strong);border-radius:7px;padding:5px 9px;background:var(--surface);white-space:nowrap}
 .done-t input{accent-color:var(--ok);width:15px;height:15px;margin:0}
 .row.done .done-t{color:var(--ok);border-color:var(--ok);background:var(--ok-soft)}
 .more{border:0;background:transparent;color:var(--muted);width:30px;height:30px;border-radius:6px;display:inline-flex;align-items:center;justify-content:center}
 .more:hover{background:var(--surface-2);color:var(--fg)}
+.c-more{display:flex;align-items:center;gap:2px}
+.ico{border:1px solid transparent;background:transparent;color:var(--faint);width:30px;height:30px;border-radius:6px;display:inline-flex;align-items:center;justify-content:center}
+.ico:hover{background:var(--surface-2);color:var(--fg)}
+.ico svg{width:17px;height:17px}
+.ico.ok{color:var(--ok)}
+.ico.ok:hover{color:var(--ok);background:var(--ok-soft)}
+.ico.ok[aria-pressed="true"]{color:#fff;background:var(--ok);border-color:var(--ok)}
 .more svg{width:16px;height:16px;transition:transform .15s}
 .row[aria-expanded="true"] .more svg{transform:rotate(180deg)}
 .detail{grid-column:2 / -1;display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:10px 18px;padding:4px 0 14px;font-size:12.5px}
@@ -202,7 +231,7 @@ dialog::backdrop{background:rgba(20,18,14,.45)}
 .msg{padding:10px 12px;border-radius:8px;font-size:13px;margin-top:12px}
 .msg.err{background:var(--late-soft);color:var(--late)} .msg.ok{background:var(--ok-soft);color:var(--ok)}
 .rules{display:flex;flex-direction:column;gap:6px}
-.rule{display:grid;grid-template-columns:28px minmax(0,1fr) auto 32px;gap:8px;align-items:center}
+.rule{display:grid;grid-template-columns:28px minmax(0,1fr) auto auto 32px;gap:8px;align-items:center}
 .rule .ord{color:var(--faint);font-size:12px;text-align:right;font-variant-numeric:tabular-nums}
 .rule input{border:1px solid var(--line-strong);border-radius:6px;padding:6px 9px;background:var(--surface);width:100%}
 .rule .x{border:0;background:transparent;color:var(--faint);font-size:18px;border-radius:6px;height:30px}
@@ -227,7 +256,7 @@ dialog::backdrop{background:rgba(20,18,14,.45)}
 
 @media (max-width:1180px){
   .summary{grid-template-columns:repeat(4,minmax(0,1fr))}
-  .row{grid-template-columns:6px 190px minmax(0,1fr) minmax(0,1fr) auto 34px;grid-template-areas:"s p m c q x" "s e e v v v"}
+  .row{grid-template-columns:6px 190px minmax(0,1fr) minmax(0,1fr) auto auto;grid-template-areas:"s p m c q x" "s e e v v v"}
   .row .stripe{grid-area:s}.c-proc{grid-area:p}.c-main{grid-area:m}.c-cls{grid-area:c}.c-eq{grid-area:q}.c-more{grid-area:x}
   .c-ev{grid-area:e;padding-top:0}.c-prov{grid-area:v;padding-bottom:10px}
   .detail{grid-column:2 / -1}
@@ -353,6 +382,10 @@ table.grid .z{color:var(--faint)}
         <button type="button" data-v="none" aria-pressed="false"><span class="dot none"></span>A definir</button>
       </div>
     </div>
+    <div class="fg" id="fRespBox" hidden>
+      <label for="fResp">Responsável</label>
+      <select id="fResp"><option value="all">Todos</option></select>
+    </div>
     <div class="fg">
       <span class="lbl">Situação</span>
       <div class="seg" id="fSt" role="group" aria-label="Situação">
@@ -473,6 +506,12 @@ table.grid .z{color:var(--faint)}
         <div class="fg"><label for="n2">Nome da equipe verde musgo</label><input id="n2" maxlength="30"></div>
         <div class="fg"><label for="n1">Nome da equipe laranja</label><input id="n1" maxlength="30"></div>
       </div>
+      <h4>Pessoas de cada equipe</h4>
+      <p class="help">Quem cumpre os prazos dentro de cada equipe. Cada prazo pode ter um responsável, escolhido na própria pauta ou sugerido pelas regras abaixo (em cada regra, além da equipe, dá para indicar a pessoa). A sugestão aparece em itálico até alguém confirmar.</p>
+      <div class="names" id="pessoasBox">
+        <div><div class="pq"><span class="dot e2"></span> <b class="pqn2"></b></div><div class="plist" id="pl2"></div><button class="btn" type="button" data-padd="2">Adicionar pessoa</button></div>
+        <div><div class="pq"><span class="dot e1"></span> <b class="pqn1"></b></div><div class="plist" id="pl1"></div><button class="btn" type="button" data-padd="1">Adicionar pessoa</button></div>
+      </div>
       </div>
       <div class="sec">
       <h4>Regras por classe e assunto</h4>
@@ -482,7 +521,7 @@ table.grid .z{color:var(--faint)}
       </div>
       <div class="sec">
       <h4>Regras por palavra na providência</h4>
-      <p class="help">Quando a providência (ou o tipo da intimação) contém um destes termos, o sistema sugere a equipe. Vale a primeira regra que combinar, de cima para baixo. Use “A definir” para casos que dependem do assunto, como sentenças: o prazo fica sem equipe até alguém escolher. A sugestão aparece hachurada até alguém confirmar.</p>
+      <p class="help">Quando a providência (ou o tipo da intimação) contém um destes termos, o sistema sugere a equipe (e, se indicada, a pessoa). Vale a primeira regra que combinar, de cima para baixo. Use “A definir” para casos que dependem do assunto, como sentenças: o prazo fica sem equipe até alguém escolher. A sugestão aparece hachurada até alguém confirmar.</p>
       <div class="rules" id="rules"></div>
       <div style="margin-top:10px;display:flex;gap:8px;flex-wrap:wrap">
         <button class="btn" type="button" id="ruleAdd">Adicionar regra</button>
@@ -498,6 +537,12 @@ table.grid .z{color:var(--faint)}
       <h4>Dias sem expediente adicionais</h4>
       <p class="help">Usados no cálculo do prazo de embargos de declaração (5 dias úteis). Feriados nacionais, carnaval, semana santa, Lei 5.010/66 e o recesso de 20/12 a 20/01 já estão incluídos. Informe aqui suspensões e feriados locais, um por linha, no formato dd/mm/aaaa, opcionalmente seguido do tribunal (ex.: 15/04/2027 TJSC).</p>
       <textarea id="extrasTxt" style="width:100%;min-height:80px;border:1px solid var(--line-strong);border-radius:6px;padding:7px 9px;background:var(--surface);font-size:12.5px;font-family:var(--f-mono)" aria-label="Dias sem expediente adicionais"></textarea>
+      </div>
+      <div class="sec">
+      <h4>Suspensão de prazos por tribunal</h4>
+      <p class="help">Quando um tribunal suspende os prazos, informe o período: os dias úteis que faltavam voltam a correr depois do fim da suspensão. Se preferir, informe só a data inicial e quantos dias úteis prorrogar. Vale para os prazos desse tribunal que vencem a partir da data inicial; o prazo passa a mostrar a data prorrogada, e o detalhe mostra a data original do eproc. Use só enquanto o eproc ainda não tiver prorrogado o prazo, para não contar duas vezes.</p>
+      <div id="suspList" style="display:flex;flex-direction:column;gap:6px"></div>
+      <div style="margin-top:8px"><button class="btn" type="button" id="suspAdd">Adicionar suspensão</button></div>
       </div>
       <div class="sec" id="secApagar">
       <h4>Apagar prazos</h4>
@@ -538,6 +583,11 @@ table.grid .z{color:var(--faint)}
   </div>
 </dialog>
 
+<div id="provPop" hidden role="dialog" aria-label="Providência">
+  <div class="pph" id="ppTit">Providência</div>
+  <textarea id="ppTxt" aria-label="Texto da providência"></textarea>
+  <div class="ppf"><button class="btn" type="button" id="ppNo">Fechar</button><button class="btn primary" type="button" id="ppOk">Salvar</button></div>
+</div>
 <div class="toast" id="toast" hidden></div>
 
 <script src="/prazos/vendor/xlsx.bundle.js"></script>
@@ -700,8 +750,8 @@ table.grid .z{color:var(--faint)}
     ["embargos", 2], ["contrarraz", 2], ["averba", 2], ["repasse", 2]
   ].map(([termo, eq]) => ({ termo, eq }));
 
-  /* item: {prov, tipo, evento, classe, assunto} */
-  function sugerirEquipe(item, regras, regrasCampo) {
+  /* item: {prov, tipo, evento, classe, assunto}. Devolve a regra que combinou (ou null). */
+  function regraDe(item, regras, regrasCampo) {
     const rc = Array.isArray(regrasCampo) ? regrasCampo : DEFAULT_REGRAS_CAMPO;
     const temSentenca = norm((item.evento || "") + " " + (item.tipo || "")).includes("sentenca");
     for (const x of rc) {
@@ -711,15 +761,23 @@ table.grid .z{color:var(--faint)}
       if (modo === "somente" && !temSentenca) continue;
       if (x.dias && Number(item.dias) !== Number(x.dias)) continue;
       const v = norm(item[x.campo]);
-      if (v && x.valores.some((t) => norm(t) === v)) return x.eq ? x.eq : null;
+      if (v && x.valores.some((t) => norm(t) === v)) return x;
     }
     const r = regras && regras.length ? regras : DEFAULT_REGRAS;
     for (const alvo of [item.prov, item.tipo]) {
       const n = norm(alvo);
       if (!n) continue;
-      for (const x of r) { const t = norm(x.termo); if (t && n.includes(t)) return x.eq ? x.eq : null; }
+      for (const x of r) { const t = norm(x.termo); if (t && n.includes(t)) return x; }
     }
     return null;
+  }
+  function sugerirEquipe(item, regras, regrasCampo) { const x = regraDe(item, regras, regrasCampo); return x && x.eq ? x.eq : null; }
+  /* equipe e pessoa responsável sugeridas pela mesma regra (a pessoa só vale se for da equipe da regra) */
+  function sugerir(item, regras, regrasCampo, pessoas) {
+    const x = regraDe(item, regras, regrasCampo);
+    const eq = x && x.eq ? x.eq : null;
+    const p = eq && x.resp ? (pessoas || []).find((q) => q.id === x.resp && q.eq === eq) : null;
+    return { eq, resp: p ? p.id : "" };
   }
 
   function idDe(proc, finalISO) {
@@ -727,7 +785,7 @@ table.grid .z{color:var(--faint)}
   }
 
   /* Converte as linhas (array de arrays) da planilha do eproc em prazos. */
-  function lerPlanilha(rows, regras, regrasCampo) {
+  function lerPlanilha(rows, regras, regrasCampo, pessoas) {
     let h = -1, map = {};
     for (let r = 0; r < Math.min(rows.length, 40); r++) {
       const cells = rows[r].map(norm);
@@ -737,7 +795,7 @@ table.grid .z{color:var(--faint)}
           if (c === "processo") map.proc = i;
           else if (c.startsWith("orgao") || c.startsWith("juizo")) map.orgao = i;
           else if (c === "partes") map.partes = i;
-          else if (c.startsWith("cliente")) map.cliente = i;
+          else if (c.startsWith("cliente") || c === "parte") map.cliente = i;
           else if (c.startsWith("parte contraria")) map.contra = i;
           else if (c.startsWith("classe") || c.startsWith("tipo de acao")) map.classe = i;
           else if (c.startsWith("assunto")) map.assunto = i;
@@ -747,7 +805,8 @@ table.grid .z{color:var(--faint)}
           else if (c.startsWith("inicio")) map.inicio = i;
           else if (c.startsWith("final prazo") || c === "prazo final") map.final = i;
           /* planilha analisada (teor lido): providência, resultado, observações e situação */
-          else if (c.startsWith("o que precisa")) map.prov = i;
+          else if (c.startsWith("o que precisa") || c.startsWith("providencia")) map.prov = i;
+          else if (c.startsWith("base")) map.base = i;  /* "Base (último ato lido)": vira o texto da intimação quando não há coluna Evento */
           else if (c.startsWith("sentenca") || c.startsWith("resultado")) map.result = i;
           else if (c.startsWith("observac")) map.obs = i;
           else if (c === "status" || c === "situacao") map.status = i;
@@ -773,7 +832,8 @@ table.grid .z{color:var(--faint)}
         partes = { cliente: cli, contra: ctr };
       }
       const prazoTxt = String(g(row, "prazo") || "").trim();
-      const ev = parseEvento(String(g(row, "evento") || "") + (prazoTxt && !/\d+\s*dias?\s*$/i.test(String(g(row, "evento") || "")) ? " " + prazoTxt : ""));
+      const evTxt = String(g(row, "evento") || "").trim() || String(g(row, "base") || "").trim();
+      const ev = parseEvento(evTxt + (prazoTxt && !/\d+\s*dias?\s*$/i.test(evTxt) ? " " + prazoTxt : ""));
       const classe = String(g(row, "classe") || "").trim();
       let id = idDe(proc, final);
       if (vistos[id]) { vistos[id]++; id += "-" + vistos[id]; } else vistos[id] = 1;
@@ -783,7 +843,8 @@ table.grid .z{color:var(--faint)}
       const obs = [g(row, "result"), g(row, "obs")].map((x) => String(x || "").trim()).filter(Boolean).join(" — ");
       const status = norm(g(row, "status"));
       const st = /protocolad|cumprid|conclu/.test(status) ? "cumprido" : "pendente";
-      const eq = sugerirEquipe({ prov, tipo: ev.tipo, evento: ev.texto, classe, assunto }, regras, regrasCampo);
+      const sg = sugerir({ prov, tipo: ev.tipo, evento: ev.texto, classe, assunto, dias: ev.dias }, regras, regrasCampo, pessoas);
+      const eq = sg.eq;
       out.push({
         id, proc, final,
         orgao,
@@ -793,7 +854,7 @@ table.grid .z{color:var(--faint)}
         classe, assunto,
         evento: ev.texto, tipo: ev.tipo, dias: ev.dias,
         envio: toISODateTime(g(row, "envio")), inicio: toISODate(g(row, "inicio")),
-        prov, eq, eqAuto: eq != null, st, obs, cat: String(g(row, "cat") || "").trim()
+        prov, eq, eqAuto: eq != null, resp: sg.resp, respAuto: !!sg.resp, st, obs, cat: String(g(row, "cat") || "").trim()
       });
     }
     /* planilha analisada cobre só um intervalo de datas; a do eproc traz todos os prazos em aberto */
@@ -835,7 +896,12 @@ table.grid .z{color:var(--faint)}
     (extras || []).forEach((x) => { if (x && x.data && (!x.trib || x.trib === trib)) H.add(x.data); });
     return H;
   }
-  function ehSentenca(it) { return norm((it.tipo || "") + " " + (it.evento || "")).includes("sentenca") && (it.dias === 10 || it.dias === 15); }
+  /* Intimação de sentença ou acórdão. Na planilha do eproc vem no Evento (com o prazo em dias);
+     na planilha analisada vem na coluna "Base (último ato lido)", sem o número de dias. */
+  function ehSentenca(it) {
+    if (it.dias != null && it.dias < 8) return false;
+    return /\b(sentenca|acordao)\b/.test(norm((it.tipo || "") + " " + (it.evento || "")));
+  }
   /* Prazo de ED (5 dias úteis) com conferência contra o prazo final do eproc.
      Retorna {data, conferido}: conferido=false quando o calendário não reproduz o final do eproc;
      nesse caso a data devolvida é a mais cedo possível (nunca depois do prazo real). */
@@ -844,14 +910,16 @@ table.grid .z{color:var(--faint)}
     const H = calendario(it.trib, extras), off = offsetDe(it.trib);
     /* o eproc às vezes informa em "Início Prazo" o primeiro dia da contagem e às vezes a data da ciência:
        vale a leitura que reproduz o prazo final informado pelo próprio eproc */
-    const ok = [off, 1 - off].filter((o) => enesimoUtil(it.inicio, it.dias, o, H) === it.final).map((o) => enesimoUtil(it.inicio, 5, o, H)).sort();
+    /* sem o número de dias (planilha analisada): vale o prazo usual (10, 15 ou 30 dias úteis) que reproduz o final */
+    const ns = it.dias ? [it.dias] : [15, 10, 30];
+    const ok = [off, 1 - off].filter((o) => ns.some((n) => enesimoUtil(it.inicio, n, o, H) === it.final)).map((o) => enesimoUtil(it.inicio, 5, o, H)).sort();
     if (ok.length) return { data: ok[0], conferido: true };
     /* não bateu: devolve a data mais cedo possível, para o alerta nunca chegar atrasado */
     const cands = [enesimoUtil(it.inicio, 5, off, H), enesimoUtil(it.inicio, 5, 0, new Set())].filter(Boolean).sort();
     return { data: cands[0] || "", conferido: false };
   }
 
-  G.PrazosCore = { norm, toISODate, parsePartes, parseEvento, tribunal, TRIBUNAIS, DEFAULT_REGRAS, DEFAULT_REGRAS_CAMPO, DEFAULT_LINKS, DEFAULT_COMARCAS, localDe, nomeLocal, linkProcesso, sugerirEquipe, prazoED, ehSentenca, enesimoUtil, calendario, idDe, lerPlanilha };
+  G.PrazosCore = { norm, toISODate, parsePartes, parseEvento, tribunal, TRIBUNAIS, DEFAULT_REGRAS, DEFAULT_REGRAS_CAMPO, DEFAULT_LINKS, DEFAULT_COMARCAS, localDe, nomeLocal, linkProcesso, sugerirEquipe, sugerir, prazoED, ehSentenca, enesimoUtil, calendario, idDe, lerPlanilha };
 })(typeof window !== "undefined" ? window : globalThis);
 
 </script>
@@ -876,8 +944,8 @@ const today = () => isoLocal(new Date());
 /* ---------- Estado ---------- */
 const S = {
   dias: {},              // data -> {data, items:{id:item}}
-  config: { regras: C.DEFAULT_REGRAS, regrasCampo: C.DEFAULT_REGRAS_CAMPO, links: {}, comarcas: {}, diasExtras: [], nomes: { "1":"Equipe Beta", "2":"Equipe Alfa" } },
-  f: { per:"semana", de:"", ate:"", eq:"all", st:"pendente", trib:"all", loc:"all", q:"" },
+  config: { regras: C.DEFAULT_REGRAS, regrasCampo: C.DEFAULT_REGRAS_CAMPO, links: {}, comarcas: {}, diasExtras: [], pessoas: [], nomes: { "1":"Equipe Beta", "2":"Equipe Alfa" } },
+  f: { per:"semana", de:"", ate:"", eq:"all", resp:"all", st:"pendente", trib:"all", loc:"all", q:"" },
   open: new Set(),
   mode: "loading", me: null, user: null, profiles: {}
 };
@@ -913,7 +981,7 @@ const Store = {
         snap.docs.forEach(d => { const v = d.data(); if (v) next[d.id] = v; });
         S.dias = next; S.loaded = true; scheduleRender();
       }, err => { toast("Conexão com o banco interrompida. Recarregue a página."); S.mode = "erro"; setSync(); });
-      db.doc("config/geral").onSnapshot(s => { if (s.exists) { const v = s.data(); S.config = { regras: (v.regras && v.regras.length) ? v.regras : C.DEFAULT_REGRAS, regrasCampo: Array.isArray(v.regrasCampo) ? v.regrasCampo : C.DEFAULT_REGRAS_CAMPO, links: v.links || {}, comarcas: v.comarcas || {}, diasExtras: Array.isArray(v.diasExtras) ? v.diasExtras : [], nomes: Object.assign({ "1":"Equipe Beta", "2":"Equipe Alfa" }, v.nomes||{}) }; applyNames(); scheduleRender(); } }, ()=>{});
+      db.doc("config/geral").onSnapshot(s => { if (s.exists) { const v = s.data(); S.config = { regras: (v.regras && v.regras.length) ? v.regras : C.DEFAULT_REGRAS, regrasCampo: Array.isArray(v.regrasCampo) ? v.regrasCampo : C.DEFAULT_REGRAS_CAMPO, links: v.links || {}, comarcas: v.comarcas || {}, diasExtras: Array.isArray(v.diasExtras) ? v.diasExtras : [], suspensoes: Array.isArray(v.suspensoes) ? v.suspensoes : [], nomes: Object.assign({ "1":"Equipe Beta", "2":"Equipe Alfa" }, v.nomes||{}) }; applyNames(); scheduleRender(); } }, ()=>{});
     } else {
       S.mode = "local"; setSync();
       try { const v = JSON.parse(localStorage.getItem(LS_KEY)||"null"); if (v) { S.dias = v.dias||{}; if (v.config) S.config = Object.assign({}, S.config, v.config); } } catch(e){}
@@ -1006,7 +1074,7 @@ const Store = {
     else this.persistLocal();
   }
 };
-function normConfig(v){ return { regras: (v.regras && v.regras.length) ? v.regras : C.DEFAULT_REGRAS, regrasCampo: Array.isArray(v.regrasCampo) ? v.regrasCampo : C.DEFAULT_REGRAS_CAMPO, links: v.links || {}, comarcas: v.comarcas || {}, diasExtras: Array.isArray(v.diasExtras) ? v.diasExtras : [], nomes: Object.assign({ "1":"Equipe Beta", "2":"Equipe Alfa" }, v.nomes||{}) }; }
+function normConfig(v){ return { regras: (v.regras && v.regras.length) ? v.regras : C.DEFAULT_REGRAS, regrasCampo: Array.isArray(v.regrasCampo) ? v.regrasCampo : C.DEFAULT_REGRAS_CAMPO, links: v.links || {}, comarcas: v.comarcas || {}, diasExtras: Array.isArray(v.diasExtras) ? v.diasExtras : [], suspensoes: Array.isArray(v.suspensoes) ? v.suspensoes : [], pessoas: Array.isArray(v.pessoas) ? v.pessoas.filter(p => p && p.id && p.nome && (p.eq === 1 || p.eq === 2)) : [], nomes: Object.assign({ "1":"Equipe Beta", "2":"Equipe Alfa" }, v.nomes||{}) }; }
 function handleWriteErr(e){
   if (e && e.code === "silencioso") return;
   const code = e && e.code;
@@ -1022,12 +1090,30 @@ function setSync(){
   else if (S.mode === "erro") el.lastElementChild.textContent = Store.server ? "Sem conexão com o servidor" : "Sem conexão";
 }
 
+/* ---------- Suspensões de prazo por tribunal ----------
+   {trib, de, ate, dias}: com "dias", prorroga em tantos dias úteis os prazos do tribunal que vencem a partir de "de";
+   sem "dias", os dias úteis que faltavam a partir de "de" voltam a correr depois de "ate". */
+function suspensoes(){ return (S.config.suspensoes||[]).filter(x => x && x.trib && x.de && (x.ate ? x.ate >= x.de : +x.dias > 0)); }
+function extrasCom(trib){ const out = (S.config.diasExtras||[]).slice(); suspensoes().forEach(x => { if (x.trib === trib && x.ate) for (let d = x.de; d <= x.ate; d = addDays(d, 1)) out.push({ data: d, trib }); }); return out; }
+const ehUtil = (d, H) => { const w = new Date(d+"T12:00:00Z").getUTCDay(); return w > 0 && w < 6 && !H.has(d); };
+function prorroga(o){
+  let f = o.final, tot = 0;
+  for (const x of suspensoes()) {
+    if (x.trib !== o.trib || f < x.de || (x.ate && o.inicio && o.inicio > x.ate)) continue;
+    const H = C.calendario(o.trib, S.config.diasExtras);
+    let nf;
+    if (+x.dias > 0) nf = C.enesimoUtil(f, +x.dias, 1, H);
+    else { let r = 0; for (let d = x.de; d <= f; d = addDays(d, 1)) if (ehUtil(d, H)) r++; if (!r) continue; nf = C.enesimoUtil(x.ate, r, 1, H); }
+    if (nf && nf > f) { let n = 0; for (let d = addDays(f, 1); d <= nf; d = addDays(d, 1)) if (ehUtil(d, H)) n++; tot += n; f = nf; }
+  }
+  return tot ? { final: f, n: tot } : null;
+}
 /* ---------- Dados derivados ---------- */
 function allItems(){
   const out = [];
   for (const [d, day] of Object.entries(S.dias)) {
     if (!day || !day.items) continue;
-    for (const [id, it] of Object.entries(day.items)) if (it && it.proc) { const o = Object.assign({ id, final: d }, it); o.ed = C.prazoED(o, S.config.diasExtras); out.push(o); }
+    for (const [id, it] of Object.entries(day.items)) if (it && it.proc) { const o = Object.assign({ id, final: d }, it); o.dia = d; o.ed = C.prazoED(o, extrasCom(o.trib)); const pr = prorroga(o); if (pr) { o.finalOrig = d; o.final = pr.final; o.prorr = pr.n; } out.push(o); }
   }
   return out;
 }
@@ -1070,10 +1156,11 @@ function filtered(items){
     else if (it.final < de || it.final > ate) return false;
     if (f.st !== "all" && (it.st||"pendente") !== f.st) return false;
     if (f.eq === "none" ? it.eq != null : (f.eq !== "all" && String(it.eq) !== f.eq)) return false;
+    if (f.resp === "none" ? !!pessoa(it.resp) : (f.resp && f.resp !== "all" && it.resp !== f.resp)) return false;
     if (f.trib !== "all" && it.trib !== f.trib) return false;
     if (f.loc !== "all" && C.localDe(it.proc) !== f.loc) return false;
     if (q) {
-      const hay = C.norm([it.proc, it.cliente, it.contra, it.classe, it.assunto, it.prov, it.evento, it.orgao, it.obs, locName(it.proc)].join(" "));
+      const hay = C.norm([nomePessoa(it.resp), it.proc, it.cliente, it.contra, it.classe, it.assunto, it.prov, it.evento, it.orgao, it.obs, locName(it.proc)].join(" "));
       const digits = (it.proc+" "+(it.cpf||"")).replace(/\D/g,"");
       if (!hay.includes(q) && !(qd.length >= 4 && digits.includes(qd))) return false;
     }
@@ -1093,6 +1180,24 @@ function scheduleRender(){
 }
 document.addEventListener("focusout", e => { if (renderBlocked && e.target.closest && e.target.closest("#list")) setTimeout(() => { if (renderBlocked) { renderBlocked = false; scheduleRender(); } }, 50); });
 
+/* Pessoas das equipes (Configurações › Equipes). Cada prazo pode ter um responsável, sempre da equipe do prazo. */
+function pessoas(eq){ const l = S.config.pessoas || []; return eq ? l.filter(p => p.eq === eq) : l; }
+function pessoa(id){ return id ? (S.config.pessoas || []).find(p => p.id === id) || null : null; }
+function nomePessoa(id){ const p = pessoa(id); return p ? p.nome : ""; }
+function opcoesPessoas(eq, atual){
+  const op = (p) => `<option value="${esc(p.id)}"${p.id === atual ? " selected" : ""}>${esc(p.nome)}</option>`;
+  if (eq) return pessoas(eq).map(op).join("");
+  return [2, 1].map(e => pessoas(e).length ? `<optgroup label="${esc(nomeEq(e))}">${pessoas(e).map(op).join("")}</optgroup>` : "").join("");
+}
+function syncRespFilter(){
+  const sel = $("#fResp"); if (!sel) return;
+  const eq = S.f.eq === "1" || S.f.eq === "2" ? +S.f.eq : 0;
+  const lista = pessoas(eq);
+  if (S.f.resp && S.f.resp !== "all" && S.f.resp !== "none" && !lista.some(p => p.id === S.f.resp)) S.f.resp = "all";
+  sel.innerHTML = `<option value="all">Todos</option><option value="none">Sem responsável</option>` + opcoesPessoas(eq, "");
+  sel.value = S.f.resp || "all";
+  $("#fRespBox").hidden = !(S.config.pessoas || []).length;
+}
 function curto(n){ const s = nomeEq(n).replace(/^equipe\s+/i, ""); return s.length > 6 ? s.slice(0, 6) : s; }
 function nomeEq(n){ return S.config.nomes[String(n)] || ("Equipe "+n); }
 function applyNames(){ $$(".n1").forEach(e => e.textContent = nomeEq(1)); $$(".n2").forEach(e => e.textContent = nomeEq(2)); }
@@ -1112,10 +1217,10 @@ function renderSummary(items){
   ];
   const f = S.f;
   $("#summary").innerHTML = s.map((x,i) => {
-    const sel = x.act.per === f.per && x.act.eq === f.eq && x.act.st === f.st && f.trib === "all" && f.loc === "all" && !f.q;
+    const sel = x.act.per === f.per && x.act.eq === f.eq && x.act.st === f.st && (f.resp || "all") === "all" && f.trib === "all" && f.loc === "all" && !f.q;
     return `<button type="button" class="stat ${x.cls}${sel?" sel":""}" data-i="${i}"><span class="k">${esc(x.k)}</span><span class="v">${x.v}</span>${/e1|e2|none/.test(x.cls)?'<span class="bar"></span>':''}</button>`;
   }).join("");
-  $$("#summary .stat").forEach(b => b.onclick = () => { Object.assign(S.f, s[+b.dataset.i].act, { trib:"all", loc:"all", q:"" }); $("#fQ").value = ""; syncFilterUI(); saveFilters(); render(); });
+  $$("#summary .stat").forEach(b => b.onclick = () => { Object.assign(S.f, s[+b.dataset.i].act, { resp:"all", trib:"all", loc:"all", q:"" }); $("#fQ").value = ""; syncFilterUI(); saveFilters(); render(); });
 }
 
 /* Contagem em dias úteis: fins de semana, feriados e dias sem expediente não contam */
@@ -1138,6 +1243,7 @@ function dueLabel(final){
 
 const ICON_COPY = '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><rect x="9" y="9" width="12" height="12" rx="2"/><path d="M5 15V5a2 2 0 0 1 2-2h10"/></svg>';
 const ICON_EXT = '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M14 4h6v6"/><path d="M20 4 10 14"/><path d="M18 14v5a1 1 0 0 1-1 1H5a1 1 0 0 1-1-1V7a1 1 0 0 1 1-1h5"/></svg>';
+const ICON_CHECK = '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round"><path d="M20 6 9 17l-5-5"/></svg>';
 const ICON_CHEV = '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="m6 9 6 6 6-6"/></svg>';
 
 function rowHTML(it){
@@ -1149,12 +1255,12 @@ function rowHTML(it){
     const t = today(), dd = it.ed.data < t ? -1 : it.ed.data === t ? 0 : Math.max(1, uteis(it.ed.data));
     const cf = it.ed.conferido ? "" : ` <span class="cf">· conferir</span>`;
     const tip = it.ed.conferido ? "Prazo de embargos de declaração (5 dias úteis), calculado com o mesmo calendário que reproduz o prazo final do eproc. Clique para marcar como analisado." : "O calendário não reproduziu o prazo final do eproc: esta é a data mais cedo possível. Confira no processo. Clique para marcar como analisado.";
-    if (it.edOk) edh = `<button type="button" class="edc ok" data-act="ed" ${pode("editar",it)?"":"disabled"} data-k="${esc(it.final)}|${esc(it.id)}" title="ED analisado. Clique para desfazer.">ED analisado</button>`;
-    else if (done || dd < 0) edh = `<button type="button" class="edc late" data-act="ed" ${pode("editar",it)?"":"disabled"} data-k="${esc(it.final)}|${esc(it.id)}" title="${esc(tip)}">ED encerrou ${esc(fmtDM(it.ed.data))}</button>`;
-    else edh = `<button type="button" class="edc ${dd===0?"today":dd<=2?"soon":""}" data-act="ed" ${pode("editar",it)?"":"disabled"} data-k="${esc(it.final)}|${esc(it.id)}" title="${esc(tip)}">${dd===0?"ED vence hoje":"ED até "+esc(fmtDM(it.ed.data))}${cf}</button>`;
+    if (it.edOk) edh = `<button type="button" class="edc ok" data-act="ed" ${pode("editar",it)?"":"disabled"} data-k="${esc(it.dia)}|${esc(it.id)}" title="ED analisado. Clique para desfazer.">ED analisado</button>`;
+    else if (done || dd < 0) edh = `<button type="button" class="edc late" data-act="ed" ${pode("editar",it)?"":"disabled"} data-k="${esc(it.dia)}|${esc(it.id)}" title="${esc(tip)}">ED encerrou ${esc(fmtDM(it.ed.data))}</button>`;
+    else edh = `<button type="button" class="edc ${dd===0?"today":dd<=2?"soon":""}" data-act="ed" ${pode("editar",it)?"":"disabled"} data-k="${esc(it.dia)}|${esc(it.id)}" title="${esc(tip)}">${dd===0?"ED vence hoje":"ED até "+esc(fmtDM(it.ed.data))}${cf}</button>`;
   }
   const ev = it.evento ? `<div class="t">${esc(it.tipo || "Intimação")}${it.dias ? ` · ${it.dias} dias` : ""}</div><div class="d">${it.inicio ? "início "+fmtDM(it.inicio) : ""}${it.envio ? (it.inicio?" · ":"")+"enviada "+fmtDM(it.envio.slice(0,10)) : ""}</div>${edh}` : `<div class="d">Sem dados da intimação</div>`;
-  const key = esc(it.final)+"|"+esc(it.id);
+  const key = esc(it.dia)+"|"+esc(it.id);
   const href = C.linkProcesso(it.proc, it.trib, S.config.links);
   let det = "";
   if (open) {
@@ -1162,8 +1268,9 @@ function rowHTML(it){
     det = `<dl class="detail">
       <div><dt>Intimação</dt><dd>${esc(it.evento || "—")}</dd></div>
       <div><dt>Comarca / órgão</dt><dd>${esc(locName(it.proc))}${it.orgao ? " · "+esc(it.orgao) : ""}</dd></div>
+      ${pessoa(it.resp) ? `<div><dt>Responsável</dt><dd>${esc(nomePessoa(it.resp))}${it.respAuto ? " (sugestão das regras)" : ""}</dd></div>` : ""}
       <div><dt>Polo do cliente</dt><dd>${esc(it.papel || "—")}</dd></div>
-      <div><dt>Final do prazo</dt><dd>${esc(fmtBR(it.final))} (${esc(weekday(it.final))})</dd></div>
+      <div><dt>Final do prazo</dt><dd>${esc(fmtBR(it.final))} (${esc(weekday(it.final))})${it.prorr ? `<br><span class="who">prorrogado ${it.prorr} ${it.prorr===1?"dia útil":"dias úteis"} por suspensão; no eproc: ${esc(fmtBR(it.finalOrig))}</span>` : ""}</dd></div>
       <div><dt>Classe</dt><dd>${esc(it.classe || "—")}</dd></div>
       <div><dt>Assunto</dt><dd>${esc(it.assunto || "—")}</dd></div>
       <div><dt>Parte contrária</dt><dd>${esc(it.contra || "—")}</dd></div>
@@ -1180,17 +1287,23 @@ function rowHTML(it){
     <div class="c-main"><div class="nome">${esc(it.cliente || "—")}</div><div class="sub">${it.cpf ? esc(fmtCPF(it.cpf))+" · " : ""}${esc(it.contra ? "× "+abrev(it.contra) : "")}</div></div>
     <div class="c-cls"><div class="a">${esc(it.assunto || "")}</div><div class="sub">${esc(it.classe || "")}</div></div>
     <div class="c-ev">${ev}</div>
-    <div class="c-prov"><input class="prov" list="provList" data-act="prov" data-k="${key}" ${pode("editar",it)?"":"readonly title=\"Prazo da outra equipe\""} value="${esc(it.prov||"")}" placeholder="Providência…" aria-label="Providência" autocomplete="off"></div>
-    <div class="c-eq"><div class="eqt${it.eqAuto?" auto":""}" role="group" aria-label="Equipe" title="${it.eqAuto?"Sugestão automática — clique para confirmar":""}"><button type="button" class="b2" data-act="eq" ${pode("equipe",it)?"":"disabled"} data-v="2" data-k="${key}" aria-pressed="${it.eq===2}" title="${esc(nomeEq(2))}">${esc(curto(2))}</button><button type="button" class="b1" data-act="eq" ${pode("equipe",it)?"":"disabled"} data-v="1" data-k="${key}" aria-pressed="${it.eq===1}" title="${esc(nomeEq(1))}">${esc(curto(1))}</button></div></div>
-    <div class="c-more"><button type="button" class="more" data-act="open" data-k="${key}" aria-label="Detalhes">${ICON_CHEV}</button></div>
+    <div class="c-prov"><div class="provw"><input class="prov" data-act="prov" data-k="${key}" ${pode("editar",it)?"":"readonly"} title="${esc(pode("editar",it)?(it.prov||""):"Prazo da outra equipe")}" value="${esc(it.prov||"")}" placeholder="Providência…" aria-label="Providência" autocomplete="off"><button type="button" class="provbtn" data-pb="${key}" aria-label="Abrir providência" title="Ver o texto completo">${ICON_CHEV}</button></div></div>
+    <div class="c-eq"><div class="eqt${it.eqAuto?" auto":""}" role="group" aria-label="Equipe" title="${it.eqAuto?"Sugestão automática — clique para confirmar":""}"><button type="button" class="b2" data-act="eq" ${pode("equipe",it)?"":"disabled"} data-v="2" data-k="${key}" aria-pressed="${it.eq===2}" title="${esc(nomeEq(2))}">${esc(curto(2))}</button><button type="button" class="b1" data-act="eq" ${pode("equipe",it)?"":"disabled"} data-v="1" data-k="${key}" aria-pressed="${it.eq===1}" title="${esc(nomeEq(1))}">${esc(curto(1))}</button></div>${respHTML(it, key)}</div>
+    <div class="c-more">${pode("baixa",it) ? `<button type="button" class="ico ok" data-act="st2" data-k="${key}" aria-pressed="${done}" aria-label="${done ? "Cumprido – clique para reabrir" : "Marcar como cumprido"}" title="${done ? "Cumprido – clique para reabrir" : "Marcar como cumprido"}">${ICON_CHECK}</button>` : ""}<button type="button" class="more" data-act="open" data-k="${key}" aria-label="Detalhes">${ICON_CHEV}</button></div>
     ${det}
   </div>`;
+}
+function respHTML(it, key){
+  if (!(S.config.pessoas || []).length) return "";
+  const p = pessoa(it.resp);
+  const tit = p ? (it.respAuto ? "Sugestão automática pelas regras — escolha para confirmar" : "Responsável pelo prazo") : "Escolha quem vai cumprir este prazo";
+  return `<select class="resp${it.respAuto && p ? " auto" : ""}${p ? "" : " vazio"}" data-act="resp" data-k="${key}" ${pode("editar",it)?"":"disabled"} aria-label="Responsável" title="${esc(tit)}"><option value="">Responsável…</option>${opcoesPessoas(it.eq, p ? p.id : "")}</select>`;
 }
 function locName(proc){ return C.nomeLocal(C.localDe(proc), S.config.comarcas); }
 function abrev(s){ return String(s).replace(/INSTITUTO NACIONAL DO SEGURO SOCIAL - INSS/i,"INSS").replace(/UNIÃO - FAZENDA NACIONAL/i,"União (Fazenda)"); }
 
 function render(){
-  aplicarPermissoes();
+  aplicarPermissoes(); syncRespFilter();
   const all = allItems();
   renderSummary(all);
   const tribs = [...new Set(all.map(i => i.trib))].sort((a,b) => C.TRIBUNAIS.indexOf(a) - C.TRIBUNAIS.indexOf(b));
@@ -1215,7 +1328,7 @@ function render(){
   const items = filtered(all);
   const pend = items.filter(i => (i.st||"pendente")==="pendente").length;
   $("#count").textContent = `${items.length} ${items.length===1?"prazo":"prazos"}` + (S.f.st==="all" ? ` · ${pend} pendentes` : "");
-  if (!items.length) { list.innerHTML = `<div class="empty"><h3>Nada neste filtro</h3><p>Nenhum prazo corresponde ao período, equipe e situação escolhidos.</p><button class="btn" type="button" id="clearF">Ver todos os pendentes</button></div>`; $("#clearF").onclick = () => { Object.assign(S.f,{per:"todos",eq:"all",st:"pendente",trib:"all",loc:"all",q:""}); $("#fQ").value=""; syncFilterUI(); saveFilters(); render(); }; return; }
+  if (!items.length) { list.innerHTML = `<div class="empty"><h3>Nada neste filtro</h3><p>Nenhum prazo corresponde ao período, equipe, responsável e situação escolhidos.</p><button class="btn" type="button" id="clearF">Ver todos os pendentes</button></div>`; $("#clearF").onclick = () => { Object.assign(S.f,{per:"todos",eq:"all",resp:"all",st:"pendente",trib:"all",loc:"all",q:""}); $("#fQ").value=""; syncFilterUI(); saveFilters(); render(); }; return; }
 
   const byDay = {};
   items.forEach(i => (byDay[chave(i)] = byDay[chave(i)] || []).push(i));
@@ -1254,7 +1367,9 @@ $("#list").addEventListener("click", e => {
       () => toast("Não consegui copiar. Número: "+v));
     return; }
   const r = itemByKey(b.dataset.k); if (!r) return;
-  if (act === "eq") { const v = +b.dataset.v; const nv = (r.it.eq === v && !r.it.eqAuto) ? null : v; Store.patchItem(r.final, r.id, Object.assign({ eq: nv, eqAuto: false }, stamp())); }
+  if (act === "eq") { const v = +b.dataset.v; const nv = (r.it.eq === v && !r.it.eqAuto) ? null : v; const patch = { eq: nv, eqAuto: false };
+    const p = pessoa(r.it.resp); if (p && p.eq !== nv) { patch.resp = ""; patch.respAuto = false; }
+    Store.patchItem(r.final, r.id, Object.assign(patch, stamp())); }
   else if (act === "st2") Store.patchItem(r.final, r.id, Object.assign({ st: (r.it.st||"pendente") === "cumprido" ? "pendente" : "cumprido", baixa: "" }, stamp()));
   else if (act === "ed") Store.patchItem(r.final, r.id, Object.assign({ edOk: !r.it.edOk }, stamp()));
   else if (act === "open") { S.open.has(r.id) ? S.open.delete(r.id) : S.open.add(r.id); render(); }
@@ -1270,12 +1385,49 @@ $("#list").addEventListener("change", e => {
   else if (act === "prov") {
     const v = el.value.trim(); if (v === (r.it.prov||"")) return;
     const patch = Object.assign({ prov: v }, stamp());
-    if (r.it.eq == null || r.it.eqAuto) { const s = C.sugerirEquipe(Object.assign({}, r.it, { prov: v }), S.config.regras, S.config.regrasCampo); if (s != null) { patch.eq = s; patch.eqAuto = true; } else if (r.it.eqAuto) { patch.eq = null; patch.eqAuto = false; } }
+    const sg = C.sugerir(Object.assign({}, r.it, { prov: v }), S.config.regras, S.config.regrasCampo, S.config.pessoas);
+    if (r.it.eq == null || r.it.eqAuto) { const s = sg.eq; if (s != null) { patch.eq = s; patch.eqAuto = true; } else if (r.it.eqAuto) { patch.eq = null; patch.eqAuto = false; } }
+    const eqFinal = "eq" in patch ? patch.eq : r.it.eq;
+    if (!r.it.resp || r.it.respAuto || !pessoa(r.it.resp)) { const nr = sg.resp && pessoa(sg.resp).eq === eqFinal ? sg.resp : ""; if (nr !== (r.it.resp || "")) { patch.resp = nr; patch.respAuto = !!nr; } }
+    else if (pessoa(r.it.resp).eq !== eqFinal) { patch.resp = ""; patch.respAuto = false; }
     Store.patchItem(r.final, r.id, patch);
   }
   else if (act === "obs") { const v = el.value; if (v !== (r.it.obs||"")) Store.patchItem(r.final, r.id, Object.assign({ obs: v }, stamp())); }
+  else if (act === "resp") {
+    const p = pessoa(el.value);
+    const patch = { resp: p ? p.id : "", respAuto: false };
+    /* escolher a pessoa confirma a equipe dela (a sugestão automática só é confirmada por quem pode definir equipe) */
+    if (p && (r.it.eq !== p.eq || (r.it.eqAuto && pode("equipe", r.it)))) { patch.eq = p.eq; patch.eqAuto = false; }
+    Store.patchItem(r.final, r.id, Object.assign(patch, stamp()));
+  }
 });
 $("#list").addEventListener("keydown", e => { if (e.key === "Enter" && e.target.matches("input.prov")) e.target.blur(); });
+/* Seta da providência: abre uma caixa com o texto completo (editável) e as providências mais usadas */
+let ppKey = null;
+function ppClose(){ $("#provPop").hidden = true; ppKey = null; }
+function ppOpen(btn){
+  const inp = btn.parentNode.querySelector("input.prov"), ro = inp.readOnly, pop = $("#provPop");
+  ppKey = btn.dataset.pb;
+  $("#ppTxt").value = inp.value; $("#ppTxt").readOnly = ro;
+  $("#ppTit").textContent = ro ? "Providência (somente leitura)" : "Providência";
+  $("#ppOk").hidden = ro;
+  pop.hidden = false;
+  const r = inp.getBoundingClientRect(), w = pop.offsetWidth, h = pop.offsetHeight;
+  let left = Math.min(Math.max(16, r.right - w), window.innerWidth - w - 16), top = r.bottom + 6;
+  if (top + h > window.innerHeight - 8 && r.top - h - 6 > 8) top = r.top - h - 6;
+  pop.style.left = left + "px"; pop.style.top = Math.max(8, top) + "px";
+  $("#ppTxt").focus();
+}
+$("#list").addEventListener("click", e => { const b = e.target.closest(".provbtn"); if (!b) return; e.stopPropagation(); (ppKey === b.dataset.pb && !$("#provPop").hidden) ? ppClose() : ppOpen(b); });
+$("#ppNo").addEventListener("click", ppClose);
+$("#ppOk").addEventListener("click", () => {
+  const inp = [...document.querySelectorAll("#list input.prov")].find(i => i.dataset.k === ppKey);
+  if (inp) { inp.value = $("#ppTxt").value.replace(/\s*\n+\s*/g, " ").trim(); inp.dispatchEvent(new Event("change", { bubbles: true })); }
+  ppClose();
+});
+$("#ppTxt").addEventListener("keydown", e => { if (e.key === "Escape") ppClose(); else if (e.key === "Enter" && (e.ctrlKey || e.metaKey)) $("#ppOk").click(); });
+document.addEventListener("mousedown", e => { if (!$("#provPop").hidden && !e.target.closest("#provPop, .provbtn")) ppClose(); });
+window.addEventListener("scroll", () => { if (!$("#provPop").hidden && !$("#ppTxt").matches(":focus")) ppClose(); }, { passive: true });
 
 /* ---------- Filtros ---------- */
 function syncFilterUI(){
@@ -1283,12 +1435,14 @@ function syncFilterUI(){
   $("#fDe").value = S.f.de; $("#fAte").value = S.f.ate;
   $$("#fEq button").forEach(b => b.setAttribute("aria-pressed", b.dataset.v === S.f.eq));
   $$("#fSt button").forEach(b => b.setAttribute("aria-pressed", b.dataset.v === S.f.st));
+  syncRespFilter();
 }
 $("#fPer").onchange = e => { S.f.per = e.target.value; if (S.f.per === "intervalo" && !S.f.de) { S.f.de = today(); S.f.ate = addDays(today(), 14); } syncFilterUI(); saveFilters(); render(); };
 $("#fDe").onchange = e => { S.f.de = e.target.value; saveFilters(); render(); };
 $("#fAte").onchange = e => { S.f.ate = e.target.value; saveFilters(); render(); };
 $("#fEq").onclick = e => { const b = e.target.closest("button"); if (!b) return; S.f.eq = b.dataset.v; syncFilterUI(); saveFilters(); render(); };
 $("#fSt").onclick = e => { const b = e.target.closest("button"); if (!b) return; S.f.st = b.dataset.v; syncFilterUI(); saveFilters(); render(); };
+$("#fResp").onchange = e => { S.f.resp = e.target.value; saveFilters(); render(); };
 $("#fTrib").onchange = e => { S.f.trib = e.target.value; saveFilters(); render(); };
 $("#fLoc").onchange = e => { S.f.loc = e.target.value; saveFilters(); render(); };
 let qT; $("#fQ").oninput = e => { clearTimeout(qT); qT = setTimeout(() => { S.f.q = e.target.value.trim(); render(); }, 160); };
@@ -1311,7 +1465,7 @@ function readFile(file){
     try {
       const wb = XLSX.read(new Uint8Array(fr.result), { type:"array" });
       const rows = XLSX.utils.sheet_to_json(wb.Sheets[wb.SheetNames[0]], { header:1, raw:true, defval:"" });
-      const lidos = C.lerPlanilha(rows, S.config.regras, S.config.regrasCampo);
+      const lidos = C.lerPlanilha(rows, S.config.regras, S.config.regrasCampo, S.config.pessoas);
       if (!lidos.length) throw new Error("A planilha não tem nenhuma linha de processo com data final de prazo.");
       const byDay = {}; let novos = 0, exist = 0, protocolados = 0;
       const analisada = lidos.formato === "analisada";
@@ -1333,6 +1487,9 @@ function readFile(file){
           if (body.cat && !ex.cat) upd.cat = body.cat;
           if (body.st === "cumprido" && (ex.st || "pendente") !== "cumprido") { upd.st = "cumprido"; upd.baixa = agoraImp; protocolados++; }
           if ((ex.eq == null || ex.eqAuto) && body.eq !== (ex.eq ?? null)) { upd.eq = body.eq; upd.eqAuto = body.eq != null; }
+          const eqFinal = "eq" in upd ? upd.eq : ex.eq;
+          if (!ex.resp || ex.respAuto) { const nr = body.resp && pessoa(body.resp) && pessoa(body.resp).eq === eqFinal ? body.resp : ""; if (nr !== (ex.resp || "")) { upd.resp = nr; upd.respAuto = !!nr; } }
+          else if (pessoa(ex.resp) && pessoa(ex.resp).eq !== eqFinal) { upd.resp = ""; upd.respAuto = false; }
           if (Object.keys(upd).length) day.items[id] = upd;
         } else { novos++; day.novos++; if (body.st === "cumprido") { body.baixa = agoraImp; protocolados++; } day.items[id] = Object.assign(body, { imp: agoraImp }); }
       });
@@ -1343,12 +1500,12 @@ function readFile(file){
       const vistos = new Set(lidos.map(it => it.id));
       /* a planilha analisada cobre só um intervalo de vencimentos: compara apenas dentro dele */
       const [pIni, pFim] = lidos.periodo || ["", ""];
-      const noPeriodo = (it) => !analisada || (it.final >= pIni && it.final <= pFim);
+      const noPeriodo = (it) => !analisada || (it.dia >= pIni && it.dia <= pFim);
       const sumidos = allItems().filter(it => (it.st||"pendente") === "pendente" && fontes.includes(fonte(it.trib)) && noPeriodo(it) && !vistos.has(it.id));
       const pendFonte = allItems().filter(it => (it.st||"pendente") === "pendente" && fontes.includes(fonte(it.trib))).length;
       const agora = new Date().toISOString();
       const baixas = {};
-      sumidos.forEach(it => { (baixas[it.final] = baixas[it.final] || {})[it.id] = { st:"cumprido", baixa: agora, at: agora, by: S.me || null }; });
+      sumidos.forEach(it => { (baixas[it.dia] = baixas[it.dia] || {})[it.id] = { st:"cumprido", baixa: agora, at: agora, by: S.me || null }; });
       pending = { byDay, baixas, nBaixas: sumidos.length };
       const days = Object.keys(byDay).sort();
       const nomesF = fontes.map(f => ({ JF:"JFSC", TRF4:"TRF4", TJ:"TJSC (1º e 2º grau)", TRF1:"TRF1" }[f] || f)).join(", ");
@@ -1407,7 +1564,7 @@ function apAtualizar(){
   const palavra = apModo === "tudo" ? "ZERAR" : "APAGAR";
   $("#apConfLbl").textContent = `Para confirmar, digite ${palavra}`;
   const sel = apSelecao();
-  const porDia = {}; sel.forEach(it => porDia[it.final] = (porDia[it.final] || 0) + 1);
+  const porDia = {}; sel.forEach(it => porDia[it.dia] = (porDia[it.dia] || 0) + 1);
   const dias = Object.keys(porDia).sort();
   const filtrado = apModo === "filtro" && !$("#apDe").value && !$("#apAte").value && $("#apEq").value === "all" && $("#apLoc").value === "all" && $("#apSt").value === "all";
   $("#apPrev").innerHTML = !sel.length ? `<div class="msg ok">Nenhum prazo corresponde a esta seleção.</div>`
@@ -1429,7 +1586,7 @@ $("#apConf").addEventListener("input", apAtualizar);
 $("#apOk").onclick = async () => {
   const sel = apSelecao(); if (!sel.length) return;
   const lote = {};
-  const porDia = {}; sel.forEach(it => (porDia[it.final] = porDia[it.final] || []).push(it.id));
+  const porDia = {}; sel.forEach(it => (porDia[it.dia] = porDia[it.dia] || []).push(it.id));
   for (const [d, ids] of Object.entries(porDia)) {
     const vivos = S.dias[d] ? Object.entries(S.dias[d].items).filter(([, v]) => v && v.proc).length : 0;
     lote[d] = ids.length >= vivos ? "*" : ids;
@@ -1440,15 +1597,35 @@ $("#apOk").onclick = async () => {
 };
 
 /* ---------- Configurações ---------- */
-let draft = [], draftRC = [];
+let draft = [], draftRC = [], draftP = [];
+function selPessoaRegra(r, attr){
+  if (!r.eq) return "";
+  const l = draftP.filter(p => p.eq === r.eq && p.nome.trim());
+  if (!l.length) return "";
+  return `<select class="rresp" ${attr} aria-label="Pessoa responsável"><option value="">qualquer pessoa</option>${l.map(p => `<option value="${esc(p.id)}"${p.id === r.resp ? " selected" : ""}>${esc(p.nome)}</option>`).join("")}</select>`;
+}
+function drawPessoas(){
+  $(".pqn2").textContent = $("#n2").value || nomeEq(2); $(".pqn1").textContent = $("#n1").value || nomeEq(1);
+  [1, 2].forEach(e => { $("#pl" + e).innerHTML = draftP.map((p, i) => p.eq !== e ? "" : `<div class="pr"><input data-pi="${i}" value="${esc(p.nome)}" maxlength="60" placeholder="Nome" aria-label="Nome da pessoa"><button type="button" class="x" data-px="${i}" aria-label="Remover pessoa">×</button></div>`).join("") || `<span class="help">Nenhuma pessoa cadastrada.</span>`; });
+}
+const novoIdPessoa = () => "p" + Date.now().toString(36) + Math.random().toString(36).slice(2, 6);
+$("#pessoasBox").addEventListener("input", e => { const i = e.target.dataset.pi; if (i != null) draftP[+i].nome = e.target.value; });
+$("#pessoasBox").addEventListener("change", e => { if (e.target.dataset.pi != null) { drawRules(); drawRC(); } });
+$("#pessoasBox").addEventListener("click", e => { const b = e.target.closest("button"); if (!b) return;
+  if (b.dataset.padd) { draftP.push({ id: novoIdPessoa(), nome: "", eq: +b.dataset.padd }); drawPessoas(); const ins = $$("#pl" + b.dataset.padd + " input"); ins[ins.length - 1].focus(); }
+  else if (b.dataset.px != null) { draftP.splice(+b.dataset.px, 1); drawPessoas(); drawRules(); drawRC(); } });
+["#n1", "#n2"].forEach(s => $(s).addEventListener("input", drawPessoas));
+function pessoasDoDraft(){ return draftP.map(p => ({ id: p.id, nome: p.nome.trim(), eq: p.eq })).filter(p => p.nome); }
+function respValido(r, lista){ return r.eq && r.resp && lista.some(p => p.id === r.resp && p.eq === r.eq) ? r.resp : ""; }
 function drawRules(){
-  $("#rules").innerHTML = draft.map((r,i) => `<div class="rule"><span class="ord">${i+1}</span><input data-i="${i}" value="${esc(r.termo)}" aria-label="Termo da regra ${i+1}" placeholder="termo, ex.: réplica"><div class="eqt" role="group" aria-label="Equipe"><button type="button" class="b2" data-i="${i}" data-v="2" aria-pressed="${r.eq===2}">${esc(curto(2))}</button><button type="button" class="b1" data-i="${i}" data-v="1" aria-pressed="${r.eq===1}">${esc(curto(1))}</button><button type="button" class="b0" data-i="${i}" data-v="0" aria-pressed="${!r.eq}">A definir</button></div><button type="button" class="x" data-x="${i}" aria-label="Remover regra">×</button></div>`).join("");
+  $("#rules").innerHTML = draft.map((r,i) => `<div class="rule"><span class="ord">${i+1}</span><input data-i="${i}" value="${esc(r.termo)}" aria-label="Termo da regra ${i+1}" placeholder="termo, ex.: réplica"><div class="eqt" role="group" aria-label="Equipe"><button type="button" class="b2" data-i="${i}" data-v="2" aria-pressed="${r.eq===2}">${esc(curto(2))}</button><button type="button" class="b1" data-i="${i}" data-v="1" aria-pressed="${r.eq===1}">${esc(curto(1))}</button><button type="button" class="b0" data-i="${i}" data-v="0" aria-pressed="${!r.eq}">A definir</button></div><span>${selPessoaRegra(r, `data-ri="${i}"`)}</span><button type="button" class="x" data-x="${i}" aria-label="Remover regra">×</button></div>`).join("");
 }
 function drawRC(){
   $("#rcList").innerHTML = draftRC.map((r,i) => `<div class="rc" data-i="${i}">
     <div class="top">
       <select data-f="campo" aria-label="Campo"><option value="classe"${r.campo==="classe"?" selected":""}>Classe</option><option value="assunto"${r.campo==="assunto"?" selected":""}>Assunto</option></select>
       <span class="eqt" role="group" aria-label="Equipe"><button type="button" class="b2" data-v="2" aria-pressed="${r.eq===2}">${esc(curto(2))}</button><button type="button" class="b1" data-v="1" aria-pressed="${r.eq===1}">${esc(curto(1))}</button><button type="button" class="b0" data-v="0" aria-pressed="${!r.eq}">A definir</button></span>
+      ${selPessoaRegra(r, `data-f="resp"`)}
       <select data-f="intim" aria-label="Condição sobre a intimação">${[["qualquer","qualquer intimação"],["exceto","exceto intimação de sentença"],["somente","somente intimação de sentença"]].map(([v,t]) => `<option value="${v}"${modoRC(r)===v?" selected":""}>${t}</option>`).join("")}</select>
       <label class="ck">prazo de <input type="number" min="1" max="120" data-f="dias" value="${r.dias||""}" placeholder="—" style="width:58px;border:1px solid var(--line-strong);border-radius:6px;padding:4px 6px;background:var(--surface)" aria-label="Só para prazos com este número de dias"> dias</label>
       <button type="button" class="x" data-rx="${i}">Remover</button>
@@ -1457,7 +1634,7 @@ function drawRC(){
   </div>`).join("");
 }
 function modoRC(r){ return r.intim || (r.semSentenca ? "exceto" : "qualquer"); }
-function rcFromDraft(){ return draftRC.map(r => { const o = { campo: r.campo, eq: r.eq||0, intim: modoRC(r), valores: (r.valores||[]).map(v => v.trim()).filter(Boolean) }; const d = parseInt(r.dias, 10); if (d > 0) o.dias = d; return o; }).filter(r => r.valores.length); }
+function rcFromDraft(){ const lp = pessoasDoDraft(); return draftRC.map(r => { const o = { campo: r.campo, eq: r.eq||0, intim: modoRC(r), valores: (r.valores||[]).map(v => v.trim()).filter(Boolean) }; const rp = respValido(r, lp); if (rp) o.resp = rp; const d = parseInt(r.dias, 10); if (d > 0) o.dias = d; return o; }).filter(r => r.valores.length); }
 function drawLinks(){
   const tribs = ["JFSC","TRF4","TJSC","TJSC 2º Grau","TRF1"];
   $("#linksList").innerHTML = tribs.map(t => `<span>${esc(t)}</span><input data-link="${esc(t)}" value="${esc(S.config.links[t] != null && S.config.links[t] !== "" ? S.config.links[t] : (C.DEFAULT_LINKS[t]||""))}" aria-label="Link ${esc(t)}">`).join("");
@@ -1470,20 +1647,32 @@ $("#btnRules").onclick = () => {
   draft = S.config.regras.map(r => ({...r}));
   draftRC = (S.config.regrasCampo || C.DEFAULT_REGRAS_CAMPO).map(r => ({ ...r, valores: [...(r.valores||[])] }));
   $("#n1").value = nomeEq(1); $("#n2").value = nomeEq(2); $("#rulesMsg").innerHTML = "";
+  draftP = (S.config.pessoas || []).map(p => ({ ...p })); drawPessoas();
   drawRules(); drawRC(); drawLinks(); drawLocs();
+  drawSusp(S.config.suspensoes || []);
   $("#extrasTxt").value = (S.config.diasExtras||[]).map(x => fmtBR(x.data) + (x.trib ? " " + x.trib : "")).join("\n");
   $("#dlgRules").showModal();
 };
 $("#rules").addEventListener("input", e => { if (e.target.dataset.i) draft[+e.target.dataset.i].termo = e.target.value; });
-$("#rules").addEventListener("click", e => { const b = e.target.closest("button"); if (!b) return; if (b.dataset.x) { draft.splice(+b.dataset.x,1); drawRules(); } else if (b.dataset.v != null) { draft[+b.dataset.i].eq = +b.dataset.v; drawRules(); } });
+$("#rules").addEventListener("change", e => { if (e.target.dataset.ri != null) draft[+e.target.dataset.ri].resp = e.target.value; });
+$("#rules").addEventListener("click", e => { const b = e.target.closest("button"); if (!b) return; if (b.dataset.x) { draft.splice(+b.dataset.x,1); drawRules(); } else if (b.dataset.v != null) { const r = draft[+b.dataset.i]; r.eq = +b.dataset.v; if (!respValido(r, pessoasDoDraft())) delete r.resp; drawRules(); } });
 $("#rcList").addEventListener("input", e => { const card = e.target.closest(".rc"); if (!card) return; const r = draftRC[+card.dataset.i]; const f = e.target.dataset.f;
   if (f === "valores") r.valores = e.target.value.split("\n"); else if (f === "campo") r.campo = e.target.value; else if (f === "intim") { r.intim = e.target.value; delete r.semSentenca; } else if (f === "dias") r.dias = e.target.value; });
 $("#rcList").addEventListener("change", e => { const card = e.target.closest(".rc"); if (!card) return; const r = draftRC[+card.dataset.i]; const f = e.target.dataset.f;
-  if (f === "campo") r.campo = e.target.value; else if (f === "intim") { r.intim = e.target.value; delete r.semSentenca; } else if (f === "dias") r.dias = e.target.value; });
+  if (f === "campo") r.campo = e.target.value; else if (f === "intim") { r.intim = e.target.value; delete r.semSentenca; } else if (f === "dias") r.dias = e.target.value; else if (f === "resp") r.resp = e.target.value; });
 $("#rcList").addEventListener("click", e => { const b = e.target.closest("button"); if (!b) return; const card = b.closest(".rc");
-  if (b.dataset.rx != null) { draftRC.splice(+b.dataset.rx,1); drawRC(); } else if (b.dataset.v != null) { draftRC[+card.dataset.i].eq = +b.dataset.v; drawRC(); } });
+  if (b.dataset.rx != null) { draftRC.splice(+b.dataset.rx,1); drawRC(); } else if (b.dataset.v != null) { const r = draftRC[+card.dataset.i]; r.eq = +b.dataset.v; if (!respValido(r, pessoasDoDraft())) delete r.resp; drawRC(); } });
 $("#rcAdd").onclick = () => { draftRC.push({ campo:"assunto", eq:1, intim:"qualquer", valores:[] }); drawRC(); const t = $$("#rcList textarea"); t[t.length-1].focus(); };
 $("#ruleAdd").onclick = () => { draft.push({ termo:"", eq:1 }); drawRules(); const ins = $$("#rules input"); ins[ins.length-1].focus(); };
+function suspRow(x){ x = x || {}; return `<div class="sr" style="display:grid;grid-template-columns:minmax(110px,150px) repeat(2,minmax(120px,150px)) minmax(90px,130px) 32px;gap:8px;align-items:end">
+  <div class="fg"><span class="lbl">Tribunal</span><select class="st" style="height:32px;border:1px solid var(--line-strong);border-radius:6px;background:var(--surface)"><option value=""></option>${C.TRIBUNAIS.filter(t => t !== "Outros").map(t => `<option${t===x.trib?" selected":""}>${esc(t)}</option>`).join("")}</select></div>
+  <div class="fg"><span class="lbl">De</span><input type="date" class="sd" value="${esc(x.de||"")}" style="height:32px"></div>
+  <div class="fg"><span class="lbl">Até</span><input type="date" class="sa" value="${esc(x.ate||"")}" style="height:32px"></div>
+  <div class="fg"><span class="lbl">Prorrogar (dias úteis)</span><input type="number" min="1" max="365" class="sn" value="${x.dias||""}" placeholder="automático" style="height:32px"></div>
+  <button type="button" class="linkdel" data-sdel title="Tirar esta suspensão" aria-label="Tirar esta suspensão">✕</button></div>`; }
+function drawSusp(list){ $("#suspList").innerHTML = list.length ? list.map(suspRow).join("") : suspRow(); }
+$("#suspAdd").onclick = () => $("#suspList").insertAdjacentHTML("beforeend", suspRow());
+$("#suspList").addEventListener("click", e => { const b = e.target.closest("[data-sdel]"); if (!b) return; b.closest(".sr").outerHTML = ""; if (!$("#suspList .sr")) drawSusp([]); });
 $("#ruleReset").onclick = () => { draft = C.DEFAULT_REGRAS.map(r => ({...r})); drawRules(); };
 $("#rulesSave").onclick = async () => {
   const links = {}; $$("#linksList input").forEach(i => { const v = i.value.trim(); if (v && v !== C.DEFAULT_LINKS[i.dataset.link]) links[i.dataset.link] = v; });
@@ -1497,14 +1686,31 @@ $("#rulesSave").onclick = async () => {
     diasExtras.push({ data: `${m[3]}-${String(m[2]).padStart(2,"0")}-${String(m[1]).padStart(2,"0")}`, trib: tr });
   });
   if (ruins.length) { $("#rulesMsg").innerHTML = `<div class="msg err">Não entendi estas linhas dos dias sem expediente: ${esc(ruins.join(", "))}. Use dd/mm/aaaa e, se quiser, um tribunal (JFSC, TRF4, TJSC, TJSC 2º Grau, TRF1).</div>`; return; }
-  const cfg = { diasExtras, regras: draft.filter(r => r.termo.trim()).map(r => ({ termo: r.termo.trim(), eq: r.eq||0 })), regrasCampo: rcFromDraft(), links, comarcas,
+  const lp = pessoasDoDraft();
+  const suspensoesN = []; let suspRuim = "";
+  $$("#suspList .sr").forEach(r => { const g = c => r.querySelector(c).value.trim(); const x = { trib: g(".st"), de: g(".sd"), ate: g(".sa"), dias: parseInt(g(".sn"), 10) || 0 };
+    if (!x.trib && !x.de && !x.ate && !x.dias) return;
+    if (!x.trib || !x.de || (!x.ate && !x.dias) || (x.ate && x.ate < x.de)) { suspRuim = "Cada suspensão precisa do tribunal, da data inicial e da data final ou do número de dias a prorrogar."; return; }
+    suspensoesN.push(x); });
+  if (suspRuim) { $("#rulesMsg").innerHTML = `<div class="msg err">${esc(suspRuim)}</div>`; return; }
+  const cfg = { diasExtras, suspensoes: suspensoesN, pessoas: lp, regras: draft.filter(r => r.termo.trim()).map(r => { const o = { termo: r.termo.trim(), eq: r.eq||0 }; const rp = respValido(r, lp); if (rp) o.resp = rp; return o; }), regrasCampo: rcFromDraft(), links, comarcas,
     nomes: { "1": $("#n1").value.trim() || "Equipe Beta", "2": $("#n2").value.trim() || "Equipe Alfa" } };
   try { await Store.saveConfig(cfg); $("#dlgRules").close(); toast("Configurações salvas"); } catch(e) { handleWriteErr(e); }
 };
 $("#rulesApply").onclick = async () => {
   const regras = draft.filter(r => r.termo.trim());
   const byDay = {}; let n = 0;
-  allItems().forEach(it => { if ((it.st||"pendente") !== "pendente" || (it.eq != null && !it.eqAuto)) return; const s = C.sugerirEquipe(it, regras, rcFromDraft()); if (s !== it.eq) { (byDay[it.final] = byDay[it.final] || {})[it.id] = { eq: s, eqAuto: s != null }; n++; } });
+  const lp = pessoasDoDraft(), rc = rcFromDraft();
+  allItems().forEach(it => {
+    if ((it.st||"pendente") !== "pendente") return;
+    const sg = C.sugerir(it, regras, rc, lp), patch = {};
+    if ((it.eq == null || it.eqAuto) && sg.eq !== it.eq) { patch.eq = sg.eq; patch.eqAuto = sg.eq != null; }
+    const eqFinal = "eq" in patch ? patch.eq : it.eq;
+    const atual = lp.find(p => p.id === it.resp);
+    if (!it.resp || it.respAuto || !atual) { const nr = sg.resp && lp.find(p => p.id === sg.resp).eq === eqFinal ? sg.resp : ""; if (nr !== (it.resp || "")) { patch.resp = nr; patch.respAuto = !!nr; } }
+    else if (atual.eq !== eqFinal) { patch.resp = ""; patch.respAuto = false; }
+    if (Object.keys(patch).length) { (byDay[it.dia] = byDay[it.dia] || {})[it.id] = patch; n++; }
+  });
   try { for (const [d, items] of Object.entries(byDay)) await Store.mergeDay(d, items, "regras"); $("#rulesMsg").innerHTML = `<div class="msg ok">${n} ${n===1?"prazo foi atualizado":"prazos foram atualizados"} pelas regras. Salve as configurações para manter as regras.</div>`; } catch(e) { handleWriteErr(e); }
 };
 
@@ -1518,14 +1724,14 @@ $("#btnExport").onclick = async () => {
   const aoa = [], styles = [], merges = [];
   const push = (row, st) => { aoa.push(row); styles.push(st); };
   const byDay = {}; items.forEach(i => (byDay[chave(i)] = byDay[chave(i)] || []).push(i));
-  const cols = ["Processo","Comarca","Cliente","CPF","Classe","Assunto","Intimação","ED até","Final Prazo","Providência","Equipe","Situação"];
+  const cols = ["Processo","Comarca","Cliente","CPF","Classe","Assunto","Intimação","ED até","Final Prazo","Providência","Equipe","Responsável","Situação"];
   Object.keys(byDay).sort().forEach(d => {
     push([`PRAZOS ${fmtDM(d)} — ${weekday(d)}`], "day"); merges.push({ s:{r:aoa.length-1,c:0}, e:{r:aoa.length-1,c:cols.length-1} });
     const g = {}; byDay[d].forEach(i => (g[i.trib] = g[i.trib] || []).push(i));
     Object.keys(g).sort((a,b) => C.TRIBUNAIS.indexOf(a)-C.TRIBUNAIS.indexOf(b)).forEach(t => {
       push([t], "trib");
       push(cols, "head");
-      g[t].sort((a,b)=>a.proc.localeCompare(b.proc)).forEach(i => push([i.proc, locName(i.proc), i.cliente||"", fmtCPF(i.cpf), i.classe||"", i.assunto||"", (i.tipo||"")+(i.dias?` (${i.dias} dias)`:""), i.ed && i.ed.data ? fmtBR(i.ed.data)+(i.ed.conferido?"":" (conferir)") : "", fmtBR(i.final), i.prov||"", i.eq ? nomeEq(i.eq) : "A definir", (i.st||"pendente")==="cumprido"?"Cumprido":"Pendente"], i.eq===1?"e1":i.eq===2?"e2":"e0"));
+      g[t].sort((a,b)=>a.proc.localeCompare(b.proc)).forEach(i => push([i.proc, locName(i.proc), i.cliente||"", fmtCPF(i.cpf), i.classe||"", i.assunto||"", (i.tipo||"")+(i.dias?` (${i.dias} dias)`:""), i.ed && i.ed.data ? fmtBR(i.ed.data)+(i.ed.conferido?"":" (conferir)") : "", fmtBR(i.final), i.prov||"", i.eq ? nomeEq(i.eq) : "A definir", nomePessoa(i.resp), (i.st||"pendente")==="cumprido"?"Cumprido":"Pendente"], i.eq===1?"e1":i.eq===2?"e2":"e0"));
     });
     push([], "");
   });
@@ -1545,7 +1751,7 @@ $("#btnExport").onclick = async () => {
       ws[ref].s = s;
     }
   });
-  ws["!cols"] = [26,20,32,15,26,34,24,14,12,34,13,11].map(w => ({ wch:w }));
+  ws["!cols"] = [26,20,32,15,26,34,24,14,12,34,13,16,11].map(w => ({ wch:w }));
   ws["!merges"] = merges;
   const wb = XLSX.utils.book_new(); XLSX.utils.book_append_sheet(wb, ws, "Prazos");
   const buf = XLSX.write(wb, { bookType:"xlsx", type:"array" });
