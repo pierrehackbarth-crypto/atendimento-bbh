@@ -80,6 +80,14 @@ input.inv{border-color:var(--bad)!important;box-shadow:0 0 0 1px var(--bad)}
 .toc a{font-size:12px;text-decoration:none;color:var(--muted);padding:4px 9px;border-radius:4px;border:1px solid var(--line);background:var(--panel);white-space:nowrap}
 .toc a:hover{color:var(--ink);border-color:var(--accent)}
 .toc a.spec{border-color:color-mix(in srgb,var(--tab) 55%,transparent);color:var(--ink)}
+.toc a.todas{margin-left:auto;font-weight:600;color:var(--accent)}
+.sec>header{cursor:pointer;user-select:none}
+.sec>header:focus-visible{outline:2px solid var(--accent);outline-offset:2px}
+.sec>header .chev{margin-left:auto;flex:none;width:18px;height:18px;align-self:center;color:var(--accent);transition:transform .15s}
+.sec>header .drophint+.chev{margin-left:8px}
+.sec.fech>header .chev{transform:rotate(-90deg)}
+.sec.fech>:not(header){display:none!important}
+.sec.fech>header{border-bottom:0;border-radius:12px}
 .sec{background:var(--panel);border:1px solid var(--line);border-radius:12px;box-shadow:0 6px 18px -14px rgba(100,14,39,.35);scroll-margin-top:52px}
 .sec>header{display:flex;align-items:baseline;gap:10px;padding:13px 16px 12px;border-bottom:1px solid var(--line);background:var(--head-bg);border-radius:12px 12px 0 0;position:relative}
 .sec>header::before{content:"";position:absolute;inset:0 0 auto;height:3px;border-radius:12px 12px 0 0;background:var(--grad-soft)}
@@ -1003,7 +1011,7 @@ function buscaBase(q){clearTimeout(baseTimer);if(q.length<3||!db)return;const se
  $("#baseRes").innerHTML=`<div class="empty-list" style="padding:10px 10px 4px"><b>Base de clientes</b> · ${res.length?res.length+(res.length>30?" encontrados (mostrando 30)":" encontrado(s)")+" – clique para abrir uma nova ficha já preenchida":"nenhum cliente encontrado"}</div>`+
   res.slice(0,30).map(x=>`<button class="item" data-base="${esc(x[1])}"><span class="n">${esc(x[0])}</span><span class="m">${esc(mask("cpf",x[1]))}${x[2]?" · "+esc(x[2]):""}${x[3]?" · nasc. "+esc(fmtD(x[3])):""}${jaTem.has(x[1])?" · já tem ficha":""}</span></button>`).join("")},250)}
 async function novaDaBase(cpf){if(travaConflito(null))return;if(dirty&&curId)await save();const o=await cliPorCpf(cpf);if(!o){toast("Cliente não encontrado na base");return}
- cur=newFicha();curId=null;dirty=false;$("#app").classList.add("editing");
+ cur=newFicha();curId=null;resetPersiana(true);dirty=false;$("#app").classList.add("editing");
  const P=cliPending(o);P.fields.forEach(x=>{cur.d[x.k]=x.nv});cliLast=cpf.replace(/\D/g,"");
  pend.base={fields:[],rows:[],flags:{},chips:[],info:P.info,avisos:P.avisos,notes:["Dados preenchidos a partir da base de clientes – confira com o cliente."]};
  setTop();renderEditor();A.scrollTop=0;renderList();onChange();toast("Nova ficha preenchida com os dados da base")}
@@ -1036,12 +1044,18 @@ function fieldHTML(f){
 const TEMPO_PEDIDOS=["atc","especial","idade"];
 function semTempo(){const A=(cur&&cur.assuntos||[]).filter(k=>areaDoAssunto(k)==="Previdenciário");return A.length>0&&!A.some(k=>TEMPO_PEDIDOS.includes(k))}
 function secVisible(s){if((s.id==="rural"||s.id==="tesp"||s.id==="simul")&&semTempo())return false;if(s.area&&!(s.area===AREA()||(s.area[0]==="!"&&s.area.slice(1)!==AREA())))return false;return !s.spec||(cur.assuntos.includes(s.spec)&&areaDoAssunto(s.spec)===AREA())}
+/* Seções em "persiana": começam recolhidas; clique no título abre/fecha. O estado vale para a ficha aberta. */
+let secAberta={},secVistas=null;
+function resetPersiana(nova){secAberta=nova?{cad:true}:{};secVistas=null}
+function setSec(id,abre){secAberta[id]=abre;const el=$("#sec_"+id);if(!el)return;el.classList.toggle("fech",!abre);const h=el.querySelector(":scope>header");if(h)h.setAttribute("aria-expanded",abre)}
 function renderEditor(){
  const A=$("#editorArea");
  if(!cur){A.innerHTML=$("#welcomeTpl")?"":A.innerHTML;return}
  const secs=SECTIONS.filter(secVisible);
+ if(secVistas){secs.forEach(s=>{if(s.spec&&!secVistas.has(s.id))secAberta[s.id]=true})}
+ secVistas=new Set(secs.map(s=>s.id));
  const toc=secs.map(s=>`<a href="#" data-goto="${s.id}" class="${s.spec?"spec":""}">${esc(s.spec?AS_SHORT[s.spec]:s.t)}</a>`).join("");
- A.innerHTML=`<div class="wrap"><nav class="toc" aria-label="Seções da ficha">${toc}</nav>${secs.map(sectionHTML).join("")}</div>`;
+ A.innerHTML=`<div class="wrap"><nav class="toc" aria-label="Seções da ficha">${toc}<a href="#" class="todas" data-todas="1">Abrir todas</a><a href="#" class="todas" data-todas="0" style="margin-left:0">Fechar todas</a></nav>${secs.map(sectionHTML).join("")}</div>`;
  updateCalcs();renderAlerts();renderDocs();renderAnexos();Object.keys(pend).forEach(t=>{if($("#rd_"+t))showPending(t)});
  A.querySelectorAll('input[data-mask="cpf"]').forEach(t=>marcaCpf(t,true));
 }
@@ -1053,7 +1067,8 @@ function sectionHTML(s){
  else if(s.special==="docs")body=`<div id="docsBox"></div><div class="grid"><div class="f full"><label for="f_docsExtra">Outros documentos solicitados</label><textarea id="f_docsExtra" data-k="docsExtra">${esc(cur.d.docsExtra||"")}</textarea></div></div>`;
  else body=`<div class="grid">${s.f.map(fieldHTML).join("")}</div>`;
  const sub={assuntos:"marque um ou mais; cada pedido abre campos próprios",alertas:"gerados a partir do que foi preenchido – confira antes de agir",docs:"lista montada conforme os pedidos e seções marcados"}[s.id]||"";
- return`<section class="sec${s.spec?" spec":""}" id="sec_${s.id}"${s.drop?` data-drop="${s.drop}"`:""}><header><h2>${esc(s.t)}</h2>${sub?`<small>${sub}</small>`:""}${s.drop?`<small class="drophint">⇩ arraste documentos aqui</small>`:""}</header>${body}</section>`;
+ const ab=!!secAberta[s.id];
+ return`<section class="sec${s.spec?" spec":""}${ab?"":" fech"}" id="sec_${s.id}"${s.drop?` data-drop="${s.drop}"`:""}><header role="button" tabindex="0" aria-expanded="${ab}" data-sec="${s.id}"><h2>${esc(s.t)}</h2>${sub?`<small>${sub}</small>`:""}${s.drop?`<small class="drophint">⇩ arraste documentos aqui</small>`:""}<svg class="chev" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M6 9l6 6 6-6"/></svg></header>${body}</section>`;
 }
 function refreshShows(){
  SECTIONS.forEach(s=>(s.f||[]).forEach(f=>{if(!f.show)return;const el=document.querySelector(`[data-fk="${f.k}"]`);if(el)el.hidden=!visible(f)}));
@@ -1206,8 +1221,11 @@ A.addEventListener("input",e=>{const t=e.target;if(t.type==="file"||t.dataset.pf
  if(t.dataset.row){const k=t.dataset.row,i=+t.dataset.i;cur.d[k]=cur.d[k]||[];cur.d[k][i]=Object.assign({},cur.d[k][i],{[t.dataset.c]:t.value});onChange();return}
  if(t.dataset.doc!==undefined){cur.docsOk=Object.assign({},cur.docsOk,{[t.dataset.doc]:t.checked});if(!t.checked)delete cur.docsOk[t.dataset.doc];markDirty()}
 });
+A.addEventListener("keydown",e=>{const h=e.target.closest&&e.target.closest(".sec>header[data-sec]");if(h&&e.target===h&&(e.key==="Enter"||e.key===" ")){e.preventDefault();setSec(h.dataset.sec,!secAberta[h.dataset.sec])}});
 A.addEventListener("click",e=>{
- const g=e.target.closest("[data-goto]");if(g){e.preventDefault();const s=$("#sec_"+g.dataset.goto);if(s)s.scrollIntoView({behavior:matchMedia("(prefers-reduced-motion:reduce)").matches?"auto":"smooth",block:"start"});return}
+ const hs=e.target.closest(".sec>header[data-sec]");if(hs){setSec(hs.dataset.sec,!secAberta[hs.dataset.sec]);return}
+ const td=e.target.closest("[data-todas]");if(td){e.preventDefault();const ab=td.dataset.todas==="1";A.querySelectorAll(".sec>header[data-sec]").forEach(h=>setSec(h.dataset.sec,ab));return}
+ const g=e.target.closest("[data-goto]");if(g){e.preventDefault();setSec(g.dataset.goto,true);const s=$("#sec_"+g.dataset.goto);if(s)s.scrollIntoView({behavior:matchMedia("(prefers-reduced-motion:reduce)").matches?"auto":"smooth",block:"start"});return}
  const sn=e.target.closest("[data-sn]");if(sn&&FIELD[sn.dataset.sn]&&FIELD[sn.dataset.sn].t==="seg"){const k=sn.dataset.sn;if((cur.d[k]||FIELD[k].def)===sn.dataset.v)return;cur.d[k]=sn.dataset.v;Object.keys(pend).forEach(x=>delete pend[x]);rerenderKeep();setTop();onChange();return}
  if(sn){const k=sn.dataset.sn;cur.d[k]=cur.d[k]===sn.dataset.v?"":sn.dataset.v;
   sn.parentElement.querySelectorAll("button").forEach(b=>{const on=b.dataset.v===cur.d[k];b.classList.toggle("on",on);b.setAttribute("aria-pressed",on)});refreshShows();renderDocs();onChange();return}
@@ -1253,11 +1271,11 @@ document.addEventListener("click",e=>{
 });
 document.addEventListener("keydown",e=>{if((e.ctrlKey||e.metaKey)&&e.key.toLowerCase()==="s"&&cur){e.preventDefault();save(true)}});
 $("#in_backup").addEventListener("change",e=>{const f=e.target.files&&e.target.files[0];if(f)lerBackup(f)});
-$("#novaBtn").addEventListener("click",async()=>{if(travaConflito(null))return;if(dirty&&curId)await save();cur=newFicha();curId=null;dirty=false;$("#app").classList.add("editing");setTop();renderEditor();A.scrollTop=0;renderList();const n=$("#f_nome");if(n)n.focus()});
+$("#novaBtn").addEventListener("click",async()=>{if(travaConflito(null))return;if(dirty&&curId)await save();cur=newFicha();curId=null;resetPersiana(true);dirty=false;$("#app").classList.add("editing");setTop();renderEditor();A.scrollTop=0;renderList();const n=$("#f_nome");if(n)n.focus()});
 
 function travaConflito(id){if(conflito&&cur&&id!==curId){showConflito();toast("Resolva o aviso desta ficha antes de sair dela");return true}conflito=null;hideConflito();return false}
 async function openFicha(id){if(travaConflito(id))return;if(dirty&&curId&&curId!==id)await save();const f=fichas.find(x=>x.id===id);if(!f)return;
- cur=JSON.parse(JSON.stringify({d:f.d||{},assuntos:f.assuntos||[],docsOk:f.docsOk||{},anexos:f.anexos||[],createdAt:f.createdAt,updatedAt:f.updatedAt,criadoPor:f.criadoPor||null,atualizadoPor:f.atualizadoPor||null}));if(cur.d.tipoPedido==="Concessão ou revisão")cur.d.tipoPedido="Concessão e revisão";if(Array.isArray(cur.d.kit_docs))cur.d.kit_docs=cur.d.kit_docs.map(x=>x==="Procuração judicial (+ honorários e insuficiência)"?"Procuração judicial (+ honorários)":x);curId=id;dirty=false;Object.keys(pend).forEach(k=>delete pend[k]);
+ cur=JSON.parse(JSON.stringify({d:f.d||{},assuntos:f.assuntos||[],docsOk:f.docsOk||{},anexos:f.anexos||[],createdAt:f.createdAt,updatedAt:f.updatedAt,criadoPor:f.criadoPor||null,atualizadoPor:f.atualizadoPor||null}));if(cur.d.tipoPedido==="Concessão ou revisão")cur.d.tipoPedido="Concessão e revisão";if(Array.isArray(cur.d.kit_docs))cur.d.kit_docs=cur.d.kit_docs.map(x=>x==="Procuração judicial (+ honorários e insuficiência)"?"Procuração judicial (+ honorários)":x);curId=id;dirty=false;Object.keys(pend).forEach(k=>delete pend[k]);resetPersiana(false);
  $("#app").classList.add("editing");setTop();renderEditor();A.scrollTop=0;renderList()}
 function closeEditor(){if(dirty&&curId)save();$("#app").classList.remove("editing")}
 
