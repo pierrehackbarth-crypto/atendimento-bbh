@@ -21,7 +21,7 @@ router = APIRouter(prefix="/api/admin")
 FUSO = ZoneInfo("America/Sao_Paulo")
 EQUIPE = {1: "Beta", 2: "Alfa", None: "A definir"}
 MODULOS = {"prazos": "Controle de Prazos", "rpv": "Financeiro · RPV Bancos", "complemento": "Financeiro · Complemento Positivo",
-           "acesso": "Acesso e usuários", "atendimento": "Atendimento", "peticoes": "Petições Iniciais"}
+           "acesso": "Acesso e usuários", "atendimento": "Atendimento", "peticoes": "Petições Iniciais", "painel": "Meu Painel"}
 LIMITE = 20000  # linhas lidas do fim de cada arquivo
 
 
@@ -119,6 +119,25 @@ def _complemento():
     return out
 
 
+def _painel():
+    pasta = os.path.abspath(get_settings().painel_dir)
+    from .painel_api import ETAPAS
+    nome = lambda k: ETAPAS.get(k, (k or "?",))[0]
+    out = []
+    for r in _jsonl(os.path.join(pasta, "atividade.jsonl")):
+        a = r.get("a")
+        txt = {"start": "Deu o Start em um caso", "editar": "Alterou o caso (" + ", ".join(r.get("campos") or []) + ")",
+               "encaminhar": f"Encaminhou o caso: {nome(r.get('de'))} → {nome(r.get('para'))}", "excluir": "Excluiu o caso",
+               "pedido": f"Pediu documento à cidade {r.get('cidade', '')}", "pedido_assumir": f"Assumiu pedido de documento ({r.get('cidade', '')})",
+               "pedido_atendido": f"Atendeu pedido de documento ({r.get('cidade', '')})", "pedido_cancelar": "Cancelou pedido de documento",
+               "pedido_reabrir": "Reabriu pedido de documento", "inss_colado": f"Leu {r.get('n', 0)} e-mail(s) do INSS colado(s)",
+               "inss_caixa": f"Leu {r.get('n', 0)} e-mail(s) do INSS na caixa vinculada", "inss_ligar": f"Ligou e-mail do INSS (protocolo {r.get('protocolo', '')}) a um caso",
+               "email_vinculado": "Vinculou a caixa de e-mail do INSS", "email_desvinculado": "Desvinculou a caixa de e-mail do INSS",
+               "config": "Alterou cidades e gestores do Meu Painel"}.get(a, a)
+        out.append({"t": r.get("t", ""), "u": r.get("u"), "m": "painel", "a": a, "txt": txt, "ref": r.get("cliente") or ""})
+    return out
+
+
 ACOES_BD = {
     "login_ok": ("acesso", "Entrou no sistema"), "login_failed": ("acesso", "Tentativa de entrada com senha errada"),
     "user_created": ("acesso", "Cadastrou um usuário"), "user_updated": ("acesso", "Alterou um usuário (papel, permissões ou bloqueio)"),
@@ -157,7 +176,7 @@ def _local(t: str) -> datetime | None:
 def auditoria(modulo: str = "", usuario: str = "", de: str = "", ate: str = "", q: str = "", acao: str = "",
               pagina: int = 1, user=Depends(admin_user), db=Depends(get_db)):
     nomes = {u.id: u.name for u in db.scalars(select(User))}
-    fontes = {"prazos": lambda: _prazos(nomes), "rpv": _rpv, "complemento": _complemento}
+    fontes = {"prazos": lambda: _prazos(nomes), "rpv": _rpv, "complemento": _complemento, "painel": _painel}
     ev = []
     for m, f in fontes.items():
         if not modulo or modulo == m:

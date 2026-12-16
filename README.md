@@ -240,3 +240,16 @@ A página "Prestação de contas" do claude.ai virou a segunda ferramenta do mó
 ## Auditoria (tela Usuários, só o administrador)
 
 Em `/usuarios#auditoria`: quem fez o quê, mais recentes primeiro, com filtro por módulo, pessoa, período e busca (processo, cliente). Atalhos para exclusões de prazos, trocas de equipe e de responsável, prazos cumpridos/reabertos, recibos, entradas no sistema e senhas erradas; a lista sai em CSV. Junta o que cada módulo já registra (`data/prazos/atividade.jsonl`, `data/financeiro/atividade.jsonl`, `data/financeiro/complemento/atividade.jsonl` e a tabela `audit_events`). A partir desta versão os Prazos anotam também de qual para qual equipe (ou responsável) o prazo foi trocado e o cliente. Código: `app/auditoria_api.py`; testes: `tests/test_auditoria.py`.
+
+## Módulo ROXO – Meu Painel (`/painel/`)
+
+Painel de cada pessoa com os casos que estão com ela, o recado de quem passou e o fluxo do escritório:
+
+**Start** (gestão: Bruna) → **Administrativo/INSS** (Helena, Lana: Pendente, Protocolado – em análise, Com exigência, Concluído – deferido/indeferido) → deferido: **Prestação de contas**; indeferido: **Petição inicial** → **Correção** → **Protocolo judicial** → Encerrado.
+
+- **Concluir e encaminhar** muda a etapa com um recado para quem recebe. A gestão escolhe a pessoa; quem não é gestão manda para a fila "a distribuir" (a gestão escolhe quem faz), salvo se a etapa já teve dono (reabertura/devolução): aí volta para ele.
+- **Pedido de documento** vai para a **fila da cidade** do cliente; qualquer pessoa da cidade assume e marca como atendido, com resposta para quem pediu.
+- **E-mails do INSS** ("o status do seu requerimento foi alterado"): colados na tela ou lidos da **caixa vinculada** (IMAP, só leitura, não marca como lida; no Gmail, senha de app com verificação em duas etapas; senha criptografada em `data/painel/email.json`). Atualizam o caso pelo protocolo; exigência abre prazo de 30 dias; sem caso, ficam em "E-mails sem caso" para ligar ou criar o caso. Busca automática opcional (thread junto com o worker).
+- **Configurar** (gestão/administrador): cidades e pessoas, e quem é da gestão. Na primeira vez, a lista do escritório é ligada aos usuários pelo primeiro nome.
+- Permissões: "Abrir o Meu Painel" (aberta para todos) e "Gestão do fluxo" (fechada; a gestão também é definida em Configurar).
+- **Dados** em `data/painel/` (entra na cópia diária de `data/`): `painel.json`, `email.json`, `atividade.jsonl` (aparece na Auditoria) e `backup/`. Código: `app/painel_api.py`, `app/static/painel/`; testes: `tests/test_painel.py`.

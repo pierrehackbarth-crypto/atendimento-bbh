@@ -6,7 +6,8 @@ const ANO = new Date().getFullYear();
 
 /* Módulos na ordem das joias. Prontos: vermelho (Atendimento) e amarelo (Controle de Prazos). */
 const MODS = [
-  { k: "roxa", cor: "Roxa", c: "#a24dff", c2: "#d1a8ff" },
+  { k: "roxa", cor: "Roxa", c: "#a24dff", c2: "#d1a8ff", nome: "Meu Painel",
+    desc: "Os casos que estão com você, o recado de quem passou, os pedidos de documento da sua cidade e o fluxo do escritório: Administrativo (INSS), petição inicial, correção e protocolo." },
   { k: "azul", cor: "Azul", c: "#2e8cff", c2: "#94c8ff", nome: "Petições Iniciais",
     desc: "Petição inicial em Word a partir da ficha de atendimento e dos documentos da pasta do cliente. Começa pelos benefícios por incapacidade (auxílio-doença, aposentadoria por incapacidade permanente e auxílio-acidente)." },
   { k: "vermelha", cor: "Vermelha", c: "#ff2442", c2: "#ff96a4", nome: "Atendimento",
@@ -138,6 +139,7 @@ async function boot() {
       amarela: [P.prazos && `<a class="btn" href="/prazos/">Abrir os prazos</a>`],
       verde: [P.financeiro && `<a class="btn" href="/financeiro/">RPV Bancos</a>`, P.financeiro_complemento && `<a class="btn" href="/financeiro/complemento/">Complemento Positivo</a>`],
       azul: [P.peticoes && `<a class="btn" href="/peticoes/">Nova petição inicial</a>`],
+      roxa: [P.painel && `<a class="btn" href="/painel/">Abrir o Meu Painel</a>`],
     };
     if (!ATIVOS[x.k]) return `<article class="mod off" style="--c:${x.c};--c2:${x.c2}">${gem(x.c)}<div>
       <span class="tag">Joia ${x.cor}</span><h2>${x.nome || "Módulo " + x.cor.toLowerCase()}</h2><p>${x.desc || "Reservado para um próximo módulo do THANOS."}</p><span class="soon">Em breve</span></div></article>`;
