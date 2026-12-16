@@ -10,7 +10,7 @@ const MODS = [
   { k: "azul", cor: "Azul", c: "#2e8cff", c2: "#94c8ff", nome: "Petições Iniciais",
     desc: "Petição inicial em Word a partir da ficha de atendimento e dos documentos da pasta do cliente. Começa pelos benefícios por incapacidade (auxílio-doença, aposentadoria por incapacidade permanente e auxílio-acidente)." },
   { k: "vermelha", cor: "Vermelha", c: "#ff2442", c2: "#ff96a4", nome: "Atendimento",
-    desc: "Ficha de atendimento do cliente, gravação e transcrição da conversa, leitura de documentos com IA, contrato e procuração." },
+    desc: "Ficha de atendimento do cliente, contrato, procuração e demais documentos do atendimento." },
   { k: "laranja", cor: "Laranja", c: "#ff8a1c", c2: "#ffc48d", nome: "Processo Administrativo",
     desc: "Acompanhamento dos requerimentos e processos administrativos (INSS e outros órgãos)." },
   { k: "verde", cor: "Verde", c: "#22d36a", c2: "#93efb7", nome: "Financeiro",
@@ -134,7 +134,7 @@ async function boot() {
   document.title = "THANOS – Painel";
   const card = x => {
     const ATIVOS = {
-      vermelha: [P.fichas_ver && `<a class="btn" href="/ficha/">Fichas de atendimento</a>`, P.gravacao && `<a class="btn" href="/atendimento">Gravação com IA</a>`],
+      vermelha: [P.fichas_ver && `<a class="btn" href="/ficha/">Fichas de atendimento</a>`],
       amarela: [P.prazos && `<a class="btn" href="/prazos/">Abrir os prazos</a>`],
       verde: [P.financeiro && `<a class="btn" href="/financeiro/">RPV Bancos</a>`, P.financeiro_complemento && `<a class="btn" href="/financeiro/complemento/">Complemento Positivo</a>`],
       azul: [P.peticoes && `<a class="btn" href="/peticoes/">Nova petição inicial</a>`],

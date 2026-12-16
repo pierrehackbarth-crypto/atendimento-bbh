@@ -25,6 +25,7 @@ from .admin_api import router as admin_router
 from .prazos_api import router as prazos_router
 from .financeiro_api import router as financeiro_router
 from .complemento_api import router as complemento_router
+from .auditoria_api import router as auditoria_router
 from .peticoes_api import router as peticoes_router
 
 
@@ -545,6 +546,7 @@ app.include_router(admin_router)
 app.include_router(prazos_router)
 app.include_router(financeiro_router)
 app.include_router(complemento_router)
+app.include_router(auditoria_router)
 app.include_router(peticoes_router)
 app.mount("/static", StaticFiles(directory=STATIC), name="static")
 

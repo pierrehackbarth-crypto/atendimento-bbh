@@ -103,7 +103,54 @@ async function act(a, id) {
   } catch (err) { toast(err.message); }
 }
 
-async function load() { USERS = await api("/api/admin/users"); TRAM = await api("/api/admin/tramitacao").catch(() => null); render(); }
+async function load() {
+  if (location.hash === "#auditoria") return auditoria();
+  USERS = await api("/api/admin/users"); TRAM = await api("/api/admin/tramitacao").catch(() => null); render();
+}
+
+/* ---------- Auditoria: quem fez o quê (só o administrador) ---------- */
+const AUD = { modulo: "", usuario: "", acao: "", de: "", ate: "", q: "", pagina: 1 };
+const ATALHOS = [["Exclusões de prazos", { modulo: "prazos", acao: "exclusao" }], ["Trocas de equipe", { modulo: "prazos", acao: "equipe" }],
+  ["Trocas de responsável", { modulo: "prazos", acao: "responsavel" }], ["Prazos cumpridos/reabertos", { modulo: "prazos", acao: "cumprido" }],
+  ["Recibos", { modulo: "complemento", acao: "recibo" }], ["Entradas no sistema", { modulo: "acesso", acao: "login_ok" }],
+  ["Senhas erradas", { modulo: "acesso", acao: "login_failed" }], ["Tudo", {}]];
+let AUD_DADOS = null;
+async function auditoria() {
+  const qs = new URLSearchParams(Object.entries(AUD).filter(([, v]) => v !== "" && v != null)).toString();
+  $("#view").innerHTML = `<section class="card"><h2>Auditoria</h2><p class="muted">Carregando…</p></section>`;
+  try { AUD_DADOS = await api("/api/admin/auditoria?" + qs); } catch (e) { $("#view").innerHTML = `<div class="card">${esc(e.message)}</div>`; return; }
+  const d = AUD_DADOS, paginas = Math.max(1, Math.ceil(d.total / d.porPagina));
+  $("#view").innerHTML = `<section class="card"><h2>Auditoria</h2>
+    <p class="muted">Quem fez o quê no THANOS: exclusões e trocas de equipe nos prazos, lançamentos do Financeiro, entradas no sistema e mudanças de usuários. Mais recentes primeiro.</p>
+    <div class="aud-f">
+      <label>Módulo<select id="a_mod"><option value="">Todos</option>${Object.entries(d.modulos).map(([k, v]) => `<option value="${k}" ${AUD.modulo === k ? "selected" : ""}>${esc(v)}</option>`).join("")}</select></label>
+      <label>Pessoa<select id="a_usu"><option value="">Todas</option>${d.usuarios.map(u => `<option value="${esc(u.id)}" ${AUD.usuario === u.id ? "selected" : ""}>${esc(u.nome)}</option>`).join("")}</select></label>
+      <label>De<input type="date" id="a_de" value="${esc(AUD.de)}"></label>
+      <label>Até<input type="date" id="a_ate" value="${esc(AUD.ate)}"></label>
+      <label>Buscar (processo, cliente…)<input type="search" id="a_q" value="${esc(AUD.q)}"></label>
+    </div>
+    <div class="aud-q">${ATALHOS.map(([n, f], i) => `<button class="btn" data-at="${i}" type="button">${esc(n)}</button>`).join("")}
+      <button class="btn" type="button" id="a_csv">Baixar esta lista (CSV)</button></div>
+    <p class="muted">${d.total} ${d.total === 1 ? "registro" : "registros"}${AUD.acao ? " · filtro: " + esc((ATALHOS.find(([, f]) => f.acao === AUD.acao) || [AUD.acao])[0]) : ""}${paginas > 1 ? ` · página ${d.pagina} de ${paginas}` : ""}</p>
+    <div class="aud-box"><table class="aud"><thead><tr><th>Quando</th><th>Quem</th><th>Módulo</th><th>O que fez</th><th>Referência</th></tr></thead>
+    <tbody>${d.itens.length ? d.itens.map(x => `<tr><td class="w">${esc(x.quando)}</td><td>${esc(x.quem)}</td><td>${esc(x.modulo)}</td><td>${esc(x.txt)}</td><td>${esc(x.ref)}</td></tr>`).join("") : `<tr><td colspan="5" class="muted">Nada encontrado com esses filtros.</td></tr>`}</tbody></table></div>
+    ${paginas > 1 ? `<div class="aud-q">${d.pagina > 1 ? '<button class="btn" id="a_ant" type="button">← Mais recentes</button>' : ""}${d.pagina < paginas ? '<button class="btn" id="a_prox" type="button">Mais antigos →</button>' : ""}</div>` : ""}
+  </section>`;
+  const muda = () => { Object.assign(AUD, { modulo: $("#a_mod").value, usuario: $("#a_usu").value, de: $("#a_de").value, ate: $("#a_ate").value, q: $("#a_q").value.trim(), pagina: 1 }); auditoria(); };
+  ["#a_mod", "#a_usu", "#a_de", "#a_ate"].forEach(s => $(s).onchange = () => { if (s === "#a_mod") AUD.acao = ""; muda(); });
+  $("#a_q").onkeydown = e => { if (e.key === "Enter") muda(); };
+  document.querySelectorAll("[data-at]").forEach(b => b.onclick = () => { const f = ATALHOS[+b.dataset.at][1]; Object.assign(AUD, { modulo: f.modulo || "", acao: f.acao || "", pagina: 1 }); auditoria(); });
+  const ant = $("#a_ant"), prox = $("#a_prox");
+  if (ant) ant.onclick = () => { AUD.pagina--; auditoria(); };
+  if (prox) prox.onclick = () => { AUD.pagina++; auditoria(); };
+  $("#a_csv").onclick = () => {
+    const linhas = [["Quando", "Quem", "Módulo", "O que fez", "Referência"], ...d.itens.map(x => [x.quando, x.quem, x.modulo, x.txt, x.ref])];
+    const csv = "\ufeff" + linhas.map(l => l.map(c => '"' + String(c ?? "").replace(/"/g, '""') + '"').join(";")).join("\r\n");
+    const a = document.createElement("a"); a.href = URL.createObjectURL(new Blob([csv], { type: "text/csv" }));
+    a.download = "auditoria-thanos.csv"; document.body.appendChild(a); a.click(); a.remove();
+  };
+}
+window.addEventListener("hashchange", () => { if (CAT) load().catch(e => toast(e.message)); });
 (async () => {
   try {
     const m = await api("/api/me"); ME = m.user; CSRF = m.csrf;

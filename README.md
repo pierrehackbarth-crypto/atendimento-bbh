@@ -236,3 +236,7 @@ A página "Prestação de contas" do claude.ai virou a segunda ferramenta do mó
 - **Pasta do cliente lida no navegador** (`leitor.js`, pdf.js): decisão do INSS (NB, DER, perícia, motivo), CNIS (benefícios), laudos/exames/atestados (CIDs, data, médico, conclusão), CAT. Nada é enviado ao servidor. PDF escaneado e foto aparecem como "sem texto".
 - **Word** (`docx.js`) sai do papel timbrado `timbrado.docx` (cabeçalho e rodapé da inicial modelo), em Bookman Old Style 12; dado que falta sai entre colchetes e marcado em amarelo.
 - CID-10: `cid10.json` (DATASUS). Rascunhos ficam no servidor (`/api/peticoes/rascunhos`, coleção `peticoes`). Permissão "Abrir as Petições Iniciais" (aberta por padrão para advogado e assistente).
+
+## Auditoria (tela Usuários, só o administrador)
+
+Em `/usuarios#auditoria`: quem fez o quê, mais recentes primeiro, com filtro por módulo, pessoa, período e busca (processo, cliente). Atalhos para exclusões de prazos, trocas de equipe e de responsável, prazos cumpridos/reabertos, recibos, entradas no sistema e senhas erradas; a lista sai em CSV. Junta o que cada módulo já registra (`data/prazos/atividade.jsonl`, `data/financeiro/atividade.jsonl`, `data/financeiro/complemento/atividade.jsonl` e a tabela `audit_events`). A partir desta versão os Prazos anotam também de qual para qual equipe (ou responsável) o prazo foi trocado e o cliente. Código: `app/auditoria_api.py`; testes: `tests/test_auditoria.py`.

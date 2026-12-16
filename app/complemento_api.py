@@ -364,7 +364,7 @@ async def lancar_recibo(rid: str, request: Request, user=Depends(_recibo_user)):
         doc["atualizadoEm"] = int(datetime.now(timezone.utc).timestamp() * 1000)
         doc["alteradoPor"] = user.id
         _gravar_json(_arq(rid), doc)
-        _registrar(user, "recibo", id=rid, numero=rec["numero"], valor=valor)
+        _registrar(user, "recibo", id=rid, numero=rec["numero"], valor=valor, cliente=doc.get("cliente"))
     return {"ok": True, "recibo": rec, "registro": doc}
 
 
