@@ -35,6 +35,7 @@ PERMS = {
     "financeiro_editar": ("Conferir e ajustar", "Marcar levantamentos como conferidos e ajustar valores, IR e observações da contabilidade"),
     "financeiro_complemento": ("Abrir o Complemento Positivo", "Ver as prestações de contas e os honorários por cliente, os comprovantes e gerar relatórios"),
     "financeiro_complemento_editar": ("Lançar no Complemento Positivo", "Criar, editar, importar e excluir prestações de contas e anexar comprovantes"),
+    "financeiro_complemento_recibo": ("Gerar recibos de pagamento", "Preencher e baixar o recibo de pagamento ao cliente e lançá-lo no histórico do cliente"),
     # módulo azul – Petições Iniciais
     "peticoes": ("Abrir as Petições Iniciais", "Montar petições iniciais a partir da ficha e dos documentos do cliente e baixar o Word"),
 }

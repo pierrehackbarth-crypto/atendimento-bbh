@@ -7,6 +7,7 @@
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Public+Sans:wght@400;500;600;700;800&display=swap">
 <script src="/financeiro/web/xlsx.full.min.js"></script>
+<script src="/financeiro/web/jszip.min.js"></script>
 <script src="/financeiro/web/jspdf.umd.min.js"></script>
 <script src="/financeiro/web/jspdf.plugin.autotable.min.js"></script>
 <style>
@@ -221,6 +222,23 @@ dialog.small{width:min(440px,calc(100vw - 24px))}
 @media (max-width:640px){.tm{grid-template-columns:1fr 1fr}.tm.head{display:none}.anx{grid-template-columns:44px minmax(0,1fr) 34px}.anx .btn{grid-column:2}}
 .toast{position:fixed;left:50%;bottom:calc(20px + env(safe-area-inset-bottom,0px));transform:translateX(-50%) translateY(20px);background:var(--ink);color:var(--bg);padding:10px 16px;border-radius:8px;font-size:.88rem;font-weight:600;opacity:0;transition:.25s;pointer-events:none;z-index:50}
 .toast.on{opacity:1;transform:translateX(-50%) translateY(0)}
+.hist{border:1px solid var(--line);border-radius:10px;overflow:hidden}
+.hi{display:grid;grid-template-columns:minmax(0,1fr) auto auto;gap:8px;align-items:center;padding:9px 12px;border-top:1px solid var(--line);font-size:.88rem}
+.hi:first-child{border-top:0}
+.hi b{font-weight:700}
+.paper{background:#fff;color:#111;border:1px solid var(--line);border-radius:6px;padding:28px 34px;font-family:"Bookman Old Style","URW Bookman","Bookman",Georgia,serif;font-size:12pt;line-height:1.5;margin-top:14px}
+.paper h3{text-align:center;font-size:12pt;margin:0 0 4px;letter-spacing:.08em}
+.paper .rn{display:flex;justify-content:space-between;font-weight:700;margin-bottom:18px}
+.paper p{text-align:justify;margin:0 0 12px}
+.paper .ass{text-align:center;margin-top:40px}
+.paper .ass div{border-top:1px solid #111;width:70%;margin:0 auto 4px}
+#printArea{display:none}
+@media print{
+  body>*:not(#printArea){display:none!important}
+  #printArea{display:block}
+  #printArea .paper{border:0;padding:0;margin:0}
+  @page{size:A4;margin:2.5cm 2cm}
+}
 @media (prefers-reduced-motion: reduce){*{transition:none!important}}
 </style>
 </head>
@@ -367,6 +385,10 @@ dialog.small{width:min(440px,calc(100vw - 24px))}
       <div class="anexos" id="anexos"></div>
       <div class="drop" id="drop">Arraste os comprovantes para cá ou <button type="button" class="btn sm" id="btnAnexar">Escolher arquivos</button><input type="file" id="fileAnexo" multiple accept="application/pdf,image/*" class="hide"></div>
 
+      <div class="section-t">Histórico do cliente <small>recibos lançados</small></div>
+      <div class="hist" id="hist"></div>
+      <div class="quick"><button type="button" class="btn sm hide" id="btnRecibo">Gerar recibo de pagamento</button><span class="hint" id="reciboHint"></span></div>
+
       <label class="f full" style="margin-top:18px">Observações
         <textarea id="iObs" placeholder="Ajustes, combinados com o cliente, datas de vencimento…"></textarea>
       </label>
@@ -439,6 +461,27 @@ dialog.small{width:min(440px,calc(100vw - 24px))}
   </div>
   <div class="dlg-foot"><span class="hint" id="rHint" style="align-self:center"></span><div style="display:flex;gap:8px"><button class="btn" type="button" id="rXls">Baixar Excel</button><button class="btn primary" type="button" id="rPdf">Baixar PDF</button></div></div>
 </dialog>
+<dialog id="dlgRec" class="wide" aria-labelledby="recTitle">
+  <div class="dlg-head"><h2 id="recTitle">Recibo de pagamento</h2><button class="btn ghost sm" type="button" data-close aria-label="Fechar">✕</button></div>
+  <div class="dlg-body">
+    <div class="grid" id="recForm">
+      <label class="f">Recebemos de <input id="rcPag" autocomplete="off"></label>
+      <label class="f">CPF de quem pagou <input id="rcCpf" inputmode="numeric" placeholder="000.000.000-00" autocomplete="off"></label>
+      <label class="f">Valor recebido (R$) <input id="rcVal" inputmode="decimal" class="num" placeholder="0,00"></label>
+      <label class="f">Data do pagamento <input id="rcData" type="date"></label>
+      <label class="f">Forma de pagamento
+        <select id="rcForma"><option value="">Não informar</option><option value="pix">Pix</option><option value="transferencia">Transferência</option><option value="dinheiro">Dinheiro</option></select>
+      </label>
+      <label class="f">Cidade <input id="rcCid" value="Blumenau"></label>
+      <label class="f full">Referente a <textarea id="rcRef"></textarea></label>
+    </div>
+    <label class="chk" id="wSomar"><input type="checkbox" id="rcSomar" checked> Ao lançar, somar este valor ao "valor já pago" da prestação de contas</label>
+    <div class="paper" id="rcPrev"></div>
+    <div class="err" id="rcErr" role="alert"></div>
+  </div>
+  <div class="dlg-foot"><span class="hint" id="rcNum" style="align-self:center"></span><div style="display:flex;gap:8px;flex-wrap:wrap"><button class="btn" type="button" id="rcWord">Baixar Word</button><button class="btn" type="button" id="rcPrint">Imprimir</button><button class="btn primary" type="button" id="rcLancar">Lançar no histórico do cliente</button></div></div>
+</dialog>
+<div id="printArea"></div>
 <div class="toast" id="toast" role="status"></div>
 <script src="/financeiro/web/complemento.js"></script>
 </body>

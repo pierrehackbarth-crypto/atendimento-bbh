@@ -8,6 +8,7 @@ Os dados ficam em data/financeiro/complemento/ (dentro da pasta que já entra na
   registros/<id>.json ..... uma prestação de contas por arquivo
   anexos/<id> + <id>.json . comprovantes (PDF ou imagem) e seus dados (nome, tipo, tamanho)
   backup/ ................. cópia do registro antes de cada alteração ou exclusão (guarda as 500 mais recentes)
+  recibos.json ............ último número de recibo usado em cada ano (numeração 0001/2026, 0002/2026…)
   atividade.jsonl ......... quem criou, alterou, importou ou excluiu o quê
 """
 import json, os, re, secrets, shutil, threading
@@ -232,7 +233,8 @@ def sessao(request: Request, db=Depends(get_db)):
     from .models import SessionToken
     st = db.get(SessionToken, _th(request.cookies.get(COOKIE, "")))
     return {"usuario": {"id": u.id, "nome": u.name, "admin": u.role == "admin",
-                        "perms": {"editar": has(u, "financeiro_complemento_editar"), "rpv": has(u, "financeiro")}},
+                        "perms": {"editar": has(u, "financeiro_complemento_editar"), "rpv": has(u, "financeiro"),
+                                  "recibo": has(u, "financeiro_complemento_recibo")}},
             "csrf": st.csrf if st else ""}
 
 
@@ -252,7 +254,9 @@ async def gravar(rid: str, request: Request, user=Depends(comp_user)):
     _editor(user)
     doc = _limpa(rid, await _json(request, MAX_REG))
     with _trava:
-        novo = _ler(rid) is None
+        antigo = _ler(rid)
+        novo = antigo is None
+        doc["historico"] = (antigo or {}).get("historico") or []  # o histórico só muda pelos lançamentos de recibo
         _backup(rid)
         doc["atualizadoEm"] = int(datetime.now(timezone.utc).timestamp() * 1000)
         doc["alteradoPor"] = user.id
@@ -298,6 +302,70 @@ def excluir(rid: str, user=Depends(comp_user)):
         os.remove(_arq(rid))
         _registrar(user, "exclusao", id=rid, cliente=doc.get("cliente"))
     return {"ok": True}
+
+
+# ---------------------------------------------------------------- recibos de pagamento
+def _recibo_user(user: User = Depends(comp_user)) -> User:
+    if not has(user, "financeiro_complemento_recibo"):
+        raise HTTPException(403, "Você não tem permissão para gerar recibos. Peça ao administrador.")
+    return user
+
+
+def _proximo_numero(ano: str) -> str:
+    arq = os.path.join(_pasta(), "recibos.json")
+    cont = {}
+    if os.path.exists(arq):
+        with open(arq, encoding="utf-8") as f:
+            cont = json.load(f)
+    n = int(cont.get(ano, 0)) + 1
+    cont[ano] = n
+    _gravar_json(arq, cont)
+    return f"{n:04d}/{ano}"
+
+
+@router.post("/registros/{rid}/recibos")
+async def lancar_recibo(rid: str, request: Request, user=Depends(_recibo_user)):
+    """Lança no histórico do cliente o recibo preenchido; dá o número e, se pedido, soma o valor ao já pago."""
+    r = await _json(request, 64 * 1024)
+    if not isinstance(r, dict):
+        raise HTTPException(400, "Recibo inválido")
+    valor = _num(r.get("valor"))
+    if valor <= 0:
+        raise HTTPException(400, "Informe o valor do recibo")
+    data = _data(r.get("data")) or datetime.now(FUSO).strftime("%Y-%m-%d")
+    rec = {"tipo": "recibo", "data": data, "valor": valor,
+           "forma": r.get("forma") if r.get("forma") in FORMAS else "",
+           "pagador": str(r.get("pagador") or "").strip()[:300],
+           "cpf": re.sub(r"[^\d./-]", "", str(r.get("cpf") or ""))[:20],
+           "referente": str(r.get("referente") or "").strip()[:1000],
+           "cidade": str(r.get("cidade") or "").strip()[:100],
+           "somado": bool(r.get("somar")),
+           "por": user.id, "porNome": user.name, "em": _agora()}
+    if not rec["pagador"]:
+        raise HTTPException(400, "Informe quem pagou")
+    with _trava:
+        doc = _ler(rid)
+        if doc is None:
+            raise HTTPException(404, "Salve a prestação de contas antes de lançar o recibo")
+        _backup(rid)
+        rec["numero"] = _proximo_numero(data[:4])
+        if rec["somado"] and doc.get("situacao") != "pago":
+            devido = doc.get("valorAcordo") if doc.get("situacao") == "acordo" and doc.get("valorAcordo") else doc.get("honorarios") or 0
+            pago = round((doc.get("valorPago") or 0) + valor, 2)
+            if pago >= devido > 0:
+                doc["situacao"], doc["valorPago"] = "pago", None
+            else:
+                if doc.get("situacao") == "pendente":
+                    doc["situacao"] = "parcelado"
+                    doc["parcelas"] = doc.get("parcelas") or None
+                doc["valorPago"] = pago
+            doc["dataPagamento"], doc["forma"] = data, rec["forma"] or doc.get("forma", "")
+        doc.setdefault("historico", []).append(rec)
+        doc["atualizadoEm"] = int(datetime.now(timezone.utc).timestamp() * 1000)
+        doc["alteradoPor"] = user.id
+        _gravar_json(_arq(rid), doc)
+        _registrar(user, "recibo", id=rid, numero=rec["numero"], valor=valor)
+    return {"ok": True, "recibo": rec, "registro": doc}
 
 
 def _tipo_arquivo(b: bytes) -> str | None:

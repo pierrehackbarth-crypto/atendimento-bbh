@@ -87,7 +87,7 @@ def test_permissoes_por_pessoa(admin, env):
     _set("b@x.com", perms={"financeiro_complemento": True})
     b = _cliente("b@x.com", "senha-segura-2")
     assert b.get("/financeiro/complemento/").status_code == 200
-    assert b.get(API + "/sessao").json()["usuario"]["perms"] == {"editar": False, "rpv": False}
+    assert b.get(API + "/sessao").json()["usuario"]["perms"] == {"editar": False, "rpv": False, "recibo": False}
     assert len(b.get(API + "/registros").json()["registros"]) == 1
     assert b.put(f"{API}/registros/{REG['id']}", json=REG).status_code == 403
     assert b.post(API + "/anexos", content=PDF, headers={"Content-Type": "application/pdf"}).status_code == 403
@@ -101,3 +101,28 @@ def test_csrf_e_grupo(admin):
     assert grupos["financeiro_complemento"] == "Financeiro (joia verde)"
     del admin.headers["X-CSRF-Token"]
     assert admin.put(f"{API}/registros/{REG['id']}", json=REG).status_code == 403
+
+
+def test_recibo_no_historico(admin, env):
+    admin.put(f"{API}/registros/{REG['id']}", json=REG)  # 3.000 parcelado, 1.000 pago
+    rec = {"pagador": "CLIENTE FICTICIO", "cpf": "000.000.000-00", "valor": 1000, "data": "2026-12-16", "forma": "pix",
+           "referente": "honorários", "cidade": "Blumenau", "somar": True}
+    r = admin.post(f"{API}/registros/{REG['id']}/recibos", json=rec)
+    assert r.status_code == 200, r.text
+    assert r.json()["recibo"]["numero"] == "0001/2026"
+    reg = r.json()["registro"]
+    assert reg["valorPago"] == 2000 and reg["historico"][0]["porNome"]
+    r2 = admin.post(f"{API}/registros/{REG['id']}/recibos", json=rec).json()
+    assert r2["recibo"]["numero"] == "0002/2026" and r2["registro"]["situacao"] == "pago"
+    # salvar a tela de novo não apaga o histórico
+    admin.put(f"{API}/registros/{REG['id']}", json={**REG, "historico": []})
+    assert len(admin.get(API + "/registros").json()["registros"][0]["historico"]) == 2
+    assert admin.post(f"{API}/registros/naoexiste1/recibos", json=rec).status_code == 404
+    assert admin.post(f"{API}/registros/{REG['id']}/recibos", json={**rec, "valor": 0}).status_code == 400
+    # só quem o administrador liberar
+    _set("b@x.com", perms={"financeiro_complemento": True, "financeiro_complemento_editar": True})
+    b = _cliente("b@x.com", "senha-segura-2")
+    assert b.post(f"{API}/registros/{REG['id']}/recibos", json=rec).status_code == 403
+    _set("b@x.com", perms={"financeiro_complemento": True, "financeiro_complemento_recibo": True})
+    assert b.get(API + "/sessao").json()["usuario"]["perms"]["recibo"] is True
+    assert b.post(f"{API}/registros/{REG['id']}/recibos", json={**rec, "somar": False}).status_code == 200

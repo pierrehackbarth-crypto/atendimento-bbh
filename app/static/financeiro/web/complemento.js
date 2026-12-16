@@ -60,6 +60,7 @@
   let filt = { sit: "todos", tipo: "", q: "", ord: "recentes" };
   let editing = null;
   let readOnly = true;
+  let podeRecibo = false;
   let carregado = false;
 
   /* ---------- Servidor do THANOS ---------- */
@@ -89,6 +90,7 @@
         readOnly = !s.usuario.perms.editar;
         $("#quem").textContent = s.usuario.nome || "";
         if (s.usuario.perms.rpv) $("#lnkRpv").classList.remove("hide");
+        podeRecibo = !!s.usuario.perms.recibo;
         if (readOnly) applyReadOnly();
         await this.reload();
       } catch (e) {
@@ -391,6 +393,7 @@
     anexSessao = { add: [], rem: [], salvo: false };
     editing.anexos = (editing.anexos || []).slice();
     renderAnexos();
+    renderHist(r);
     tutLoad();
     $("#iDataPag").value = dataPag(editing);
     $("#iForma").value = editing.forma || ((ultimoLegado(editing) || {}).forma) || "";
@@ -877,6 +880,161 @@
     }
     salvarArquivo(`complemento-positivo-relatorio-${today()}.xlsx`, new Blob([XLSX.write(wb, { type: "array", bookType: "xlsx" })]), "Relatório em Excel baixado.");
   });
+
+  /* ---------- Recibo de pagamento e histórico do cliente ---------- */
+  const ESCRITORIO = {
+    nome: "BUSS & HACKBARTH ADVOGADOS ASSOCIADOS",
+    linha2: "OAB/SC nº 2081/2013 · CNPJ nº 18.271.295/0001-04",
+    linha3: "Rua Sete de Setembro, n. 1600, salas 1205 e 1206, Centro, Blumenau/SC"
+  };
+  const MESES = ["janeiro", "fevereiro", "março", "abril", "maio", "junho", "julho", "agosto", "setembro", "outubro", "novembro", "dezembro"];
+  const dataExtenso = iso => { const m = /^(\d{4})-(\d{2})-(\d{2})/.exec(iso || ""); return m ? `${+m[3]} de ${MESES[+m[2] - 1]} de ${m[1]}` : ""; };
+  function porExtenso(v) {
+    const U = ["", "um", "dois", "três", "quatro", "cinco", "seis", "sete", "oito", "nove", "dez", "onze", "doze", "treze", "quatorze", "quinze", "dezesseis", "dezessete", "dezoito", "dezenove"];
+    const D = ["", "", "vinte", "trinta", "quarenta", "cinquenta", "sessenta", "setenta", "oitenta", "noventa"];
+    const C = ["", "cento", "duzentos", "trezentos", "quatrocentos", "quinhentos", "seiscentos", "setecentos", "oitocentos", "novecentos"];
+    const ate999 = n => {
+      if (n === 100) return "cem";
+      const c = Math.floor(n / 100), r = n % 100, p = [];
+      if (c) p.push(C[c]);
+      if (r) p.push(r < 20 ? U[r] : D[Math.floor(r / 10)] + (r % 10 ? " e " + U[r % 10] : ""));
+      return p.join(" e ");
+    };
+    const inteiro = n => {
+      const nomes = [["", ""], ["mil", "mil"], ["milhão", "milhões"], ["bilhão", "bilhões"]], grupos = [];
+      for (let i = 0; n > 0; i++, n = Math.floor(n / 1000)) { const g = n % 1000; if (g) grupos.unshift({ g, i }); }
+      return grupos.map(({ g, i }, k) => {
+        const t = i === 1 && g === 1 ? "mil" : ate999(g) + (i ? " " + nomes[i][g === 1 ? 0 : 1] : "");
+        if (!k) return t;
+        return (k === grupos.length - 1 && (g < 100 || g % 100 === 0) ? " e " : " ") + t;
+      }).join("");
+    };
+    const cent = Math.round((v || 0) * 100), r = Math.floor(cent / 100), c = cent % 100;
+    let t = "";
+    if (r) { t = inteiro(r); t += (r >= 1e6 && r % 1e6 === 0 ? " de" : "") + (r === 1 ? " real" : " reais"); }
+    if (c) t += (r ? " e " : "") + ate999(c) + (c === 1 ? " centavo" : " centavos");
+    return t || "zero real";
+  }
+  const FORMA_TXT = { pix: "via Pix", transferencia: "por transferência bancária", dinheiro: "em dinheiro" };
+  let recAtual = null;   // dados do recibo na tela (e o número, depois de lançado)
+  function renderHist(r) {
+    const h = ((r && r.historico) || []).slice().reverse();
+    $("#hist").innerHTML = h.length ? h.map((x, i) => `<div class="hi"><div><b>Recibo nº ${esc(x.numero)}</b> · ${fmtDate(x.data)} · <span class="num">${fmt(x.valor)}</span>${x.forma ? " · " + FORMA[x.forma] : ""}${x.somado ? "" : " · não somado ao pago"}
+      <div class="sub">Lançado por ${esc(x.porNome || "")} em ${x.em ? new Date(x.em).toLocaleString("pt-BR") : ""}${x.referente ? " · " + esc(x.referente) : ""}</div></div>
+      ${podeRecibo ? `<button type="button" class="btn sm" data-hword="${h.length - 1 - i}">Word</button><button type="button" class="btn sm" data-hprint="${h.length - 1 - i}">Imprimir</button>` : "<span></span><span></span>"}</div>`).join("")
+      : `<div class="pay-empty">Nenhum recibo lançado.</div>`;
+    $("#btnRecibo").classList.toggle("hide", !podeRecibo || !r);
+    $("#reciboHint").textContent = podeRecibo && !r ? "Salve a prestação de contas para gerar recibos." : "";
+  }
+  $("#hist").addEventListener("click", e => {
+    const b = e.target.closest("[data-hword],[data-hprint]"); if (!b) return;
+    const x = (editing.historico || [])[+(b.dataset.hword || b.dataset.hprint)]; if (!x) return;
+    if (b.dataset.hword) baixarWord(x); else imprimir(x);
+  });
+  function sugestaoRecibo(r) {
+    const d = devido(r), sal = saldo(r);
+    let valor = sal;
+    if (r.situacao === "parcelado" && r.parcelas) valor = Math.min(Math.round(d / r.parcelas * 100) / 100, sal || d);
+    if (tutAtiva(r)) { const t = tutResumo(r.tutela); if (t.abertos.length && !sal) valor = valorMes(r.tutela, t.abertos[0]); }
+    const proc = r.processo ? ` nº ${r.processo}` : "";
+    const parc = r.situacao === "parcelado" && r.parcelas ? ` (parcela ${Math.min(parcelasPagas(r) + 1, r.parcelas)} de ${r.parcelas})` : "";
+    return { pagador: r.cliente || "", cpf: "", valor: valor || d, data: today(), forma: r.forma || "pix", cidade: "Blumenau",
+      referente: `honorários advocatícios${r.tipo === "administrativo" ? " do processo administrativo" : " do processo"}${proc}${parc}` };
+  }
+  function lerRecForm() {
+    return { ...recAtual, pagador: $("#rcPag").value.trim(), cpf: $("#rcCpf").value.trim(), valor: parseBRL($("#rcVal").value),
+      data: $("#rcData").value, forma: $("#rcForma").value, cidade: $("#rcCid").value.trim(), referente: $("#rcRef").value.trim() };
+  }
+  function textoRecibo(x) {
+    const quem = x.pagador ? x.pagador.toUpperCase() : "__________";
+    const cpf = x.cpf ? `, inscrito(a) no CPF sob nº ${x.cpf}` : "";
+    const forma = FORMA_TXT[x.forma] ? `, paga ${FORMA_TXT[x.forma]}` : "";
+    return {
+      titulo: "RECIBO DE PAGAMENTO",
+      numero: x.numero ? `Nº ${x.numero}` : "Nº ______",
+      valor: fmt(x.valor),
+      corpo: `Recebemos de ${quem}${cpf}, a importância de ${fmt(x.valor)} (${porExtenso(x.valor)})${forma}, referente a ${x.referente || "honorários advocatícios"}.`,
+      quitacao: "Para clareza e documento, firmamos o presente recibo, dando plena e geral quitação do valor acima.",
+      local: `${x.cidade || "Blumenau"}, ${dataExtenso(x.data) || dataExtenso(today())}.`
+    };
+  }
+  function htmlRecibo(x) {
+    const t = textoRecibo(x);
+    return `<h3>${t.titulo}</h3><div class="rn"><span>${esc(t.numero)}</span><span>${esc(t.valor)}</span></div>
+      <p>${esc(t.corpo)}</p><p>${esc(t.quitacao)}</p><p style="text-align:right">${esc(t.local)}</p>
+      <div class="ass"><div></div><b>${esc(ESCRITORIO.nome)}</b><br>${esc(ESCRITORIO.linha2)}<br>${esc(ESCRITORIO.linha3)}</div>`;
+  }
+  function renderRecPrev() { recAtual = lerRecForm(); $("#rcPrev").innerHTML = htmlRecibo(recAtual); }
+  ["#rcPag", "#rcCpf", "#rcVal", "#rcData", "#rcForma", "#rcCid", "#rcRef"].forEach(s => $(s).addEventListener("input", renderRecPrev));
+  $("#rcCpf").addEventListener("blur", () => { const d = $("#rcCpf").value.replace(/\D/g, ""); if (d.length === 11) { $("#rcCpf").value = d.replace(/(\d{3})(\d{3})(\d{3})(\d{2})/, "$1.$2.$3-$4"); renderRecPrev(); } });
+  $("#btnRecibo").addEventListener("click", () => {
+    const r = records.find(x => x.id === editing.id); if (!r) { toast("Salve a prestação de contas primeiro."); return; }
+    recAtual = sugestaoRecibo(draftFromForm());
+    $("#rcPag").value = recAtual.pagador; $("#rcCpf").value = ""; $("#rcVal").value = toInput(recAtual.valor);
+    $("#rcData").value = recAtual.data; $("#rcForma").value = recAtual.forma; $("#rcCid").value = recAtual.cidade; $("#rcRef").value = recAtual.referente;
+    $("#rcSomar").checked = r.situacao !== "pago"; $("#wSomar").classList.toggle("hide", r.situacao === "pago");
+    $("#rcErr").textContent = ""; $("#rcNum").textContent = "Ainda não lançado: o número sai ao lançar no histórico.";
+    $("#rcLancar").disabled = false; $("#recForm").querySelectorAll("input,select,textarea").forEach(i => i.disabled = false);
+    renderRecPrev(); $("#dlgRec").showModal();
+  });
+  $("#rcLancar").addEventListener("click", async () => {
+    const x = lerRecForm();
+    if (!x.pagador) { $("#rcErr").textContent = "Informe quem pagou."; return; }
+    if (!(x.valor > 0)) { $("#rcErr").textContent = "Informe o valor recebido."; return; }
+    const somar = $("#rcSomar").checked && !$("#wSomar").classList.contains("hide");
+    if (!(await confirmar(`Lançar no histórico de ${editing.cliente} o recibo de ${fmt(x.valor)}${somar ? ", somando ao valor já pago" : ""}?`, "Lançar"))) return;
+    const b = $("#rcLancar"); b.disabled = true;
+    try {
+      const { recibo, registro } = await chamar("POST", `/registros/${encodeURIComponent(editing.id)}/recibos`, { ...x, somar });
+      const i = records.findIndex(r => r.id === registro.id); if (i >= 0) records[i] = registro;
+      recAtual = { ...x, numero: recibo.numero };
+      $("#rcPrev").innerHTML = htmlRecibo(recAtual);
+      $("#rcNum").textContent = `Lançado como recibo nº ${recibo.numero}.`;
+      $("#recForm").querySelectorAll("input,select,textarea").forEach(i => i.disabled = true);
+      render(); setStatus();
+      // a prestação aberta passa a mostrar o histórico e os valores atualizados
+      const aberto = JSON.parse(JSON.stringify(registro));
+      editing.historico = aberto.historico;
+      $("#iSit").value = aberto.situacao; $("#iPago").value = toInput(recebido(aberto)); $("#iDataPag").value = dataPag(aberto); $("#iForma").value = aberto.forma || "";
+      Object.assign(editing, { situacao: aberto.situacao, valorPago: aberto.valorPago, dataPagamento: aberto.dataPagamento, forma: aberto.forma, parcelas: aberto.parcelas });
+      syncSit(); renderHist(registro);
+      toast(`Recibo nº ${recibo.numero} lançado no histórico.`);
+    } catch (e) { b.disabled = false; $("#rcErr").textContent = msgErro(e, "Não foi possível lançar agora."); }
+  });
+  $("#rcWord").addEventListener("click", () => baixarWord(lerRecForm()));
+  $("#rcPrint").addEventListener("click", () => imprimir(lerRecForm()));
+  function imprimir(x) {
+    $("#printArea").innerHTML = `<div class="paper">${htmlRecibo(x)}</div>`;
+    window.print();
+  }
+  const xmlEsc = s => String(s ?? "").replace(/[&<>"]/g, c => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;" }[c]));
+  async function baixarWord(x) {
+    if (typeof JSZip === "undefined") { toast("O gerador do Word não carregou. Recarregue a página."); return; }
+    const t = textoRecibo(x);
+    const run = (txt, b) => `<w:r>${b ? "<w:rPr><w:b/></w:rPr>" : ""}<w:t xml:space="preserve">${xmlEsc(txt)}</w:t></w:r>`;
+    const par = (conteudo, o = {}) => `<w:p><w:pPr>${o.jc ? `<w:jc w:val="${o.jc}"/>` : ""}<w:spacing w:before="${o.antes || 0}" w:after="${o.depois == null ? 240 : o.depois}" w:line="360" w:lineRule="auto"/>${o.tab ? '<w:tabs><w:tab w:val="right" w:pos="9071"/></w:tabs>' : ""}</w:pPr>${conteudo}</w:p>`;
+    const corpo = [
+      par(run(t.titulo, true), { jc: "center", depois: 120 }),
+      par(run(t.numero, true) + '<w:r><w:tab/></w:r>' + run(t.valor, true), { tab: true, depois: 360 }),
+      par(run(t.corpo), { jc: "both" }),
+      par(run(t.quitacao), { jc: "both" }),
+      par(run(t.local), { jc: "right", depois: 960 }),
+      par(run("_______________________________________________"), { jc: "center", depois: 0 }),
+      par(run(ESCRITORIO.nome, true), { jc: "center", depois: 0 }),
+      par(run(ESCRITORIO.linha2), { jc: "center", depois: 0 }),
+      par(run(ESCRITORIO.linha3), { jc: "center", depois: 0 })
+    ].join("");
+    const W = 'xmlns:w="http://schemas.openxmlformats.org/wordprocessingml/2006/main" xmlns:r="http://schemas.openxmlformats.org/officeDocument/2006/relationships"';
+    const z = new JSZip();
+    z.file("[Content_Types].xml", '<?xml version="1.0" encoding="UTF-8" standalone="yes"?><Types xmlns="http://schemas.openxmlformats.org/package/2006/content-types"><Default Extension="rels" ContentType="application/vnd.openxmlformats-package.relationships+xml"/><Default Extension="xml" ContentType="application/xml"/><Override PartName="/word/document.xml" ContentType="application/vnd.openxmlformats-officedocument.wordprocessingml.document.main+xml"/><Override PartName="/word/styles.xml" ContentType="application/vnd.openxmlformats-officedocument.wordprocessingml.styles+xml"/></Types>');
+    z.file("_rels/.rels", '<?xml version="1.0" encoding="UTF-8" standalone="yes"?><Relationships xmlns="http://schemas.openxmlformats.org/package/2006/relationships"><Relationship Id="rId1" Type="http://schemas.openxmlformats.org/officeDocument/2006/relationships/officeDocument" Target="word/document.xml"/></Relationships>');
+    z.file("word/_rels/document.xml.rels", '<?xml version="1.0" encoding="UTF-8" standalone="yes"?><Relationships xmlns="http://schemas.openxmlformats.org/package/2006/relationships"><Relationship Id="rId1" Type="http://schemas.openxmlformats.org/officeDocument/2006/relationships/styles" Target="styles.xml"/></Relationships>');
+    z.file("word/styles.xml", `<?xml version="1.0" encoding="UTF-8" standalone="yes"?><w:styles ${W}><w:docDefaults><w:rPrDefault><w:rPr><w:rFonts w:ascii="Bookman Old Style" w:hAnsi="Bookman Old Style" w:cs="Bookman Old Style" w:eastAsia="Bookman Old Style"/><w:sz w:val="24"/><w:szCs w:val="24"/><w:lang w:val="pt-BR"/></w:rPr></w:rPrDefault></w:docDefaults><w:style w:type="paragraph" w:default="1" w:styleId="Normal"><w:name w:val="Normal"/></w:style></w:styles>`);
+    z.file("word/document.xml", `<?xml version="1.0" encoding="UTF-8" standalone="yes"?><w:document ${W}><w:body>${corpo}<w:sectPr><w:pgSz w:w="11906" w:h="16838"/><w:pgMar w:top="1418" w:right="1134" w:bottom="1134" w:left="1701" w:header="709" w:footer="709" w:gutter="0"/></w:sectPr></w:body></w:document>`);
+    const blob = await z.generateAsync({ type: "blob", mimeType: "application/vnd.openxmlformats-officedocument.wordprocessingml.document" });
+    const nome = `Recibo ${x.numero ? x.numero.replace("/", "-") + " " : ""}${(x.pagador || "cliente").normalize("NFD").replace(/[\u0300-\u036f]/g, "").replace(/[^\w .-]/g, "")}.docx`;
+    salvarArquivo(nome, blob, "Recibo baixado.");
+  }
 
   let tt;
   function toast(m) { const t = $("#toast"); t.textContent = m; t.classList.add("on"); clearTimeout(tt); tt = setTimeout(() => t.classList.remove("on"), 2600); }
