@@ -29,10 +29,12 @@ PERMS = {
     "prazos_baixa": ("Marcar prazo como cumprido", "Marcar como cumprido ou reabrir um prazo"),
     "prazos_configurar": ("Configurações dos prazos", "Regras de equipe, feriados, comarcas e links dos tribunais"),
     "prazos_produtividade": ("Ver a produtividade", "Relatório do que cada pessoa fez nos prazos"),
-    # módulo verde – Financeiro (RPV Bancos)
+    # módulo verde – Financeiro (RPV Bancos e Complemento Positivo)
     "financeiro": ("Abrir o RPV Bancos", "Ver os levantamentos de RPV, os pedidos ao BB e à Caixa, a contabilidade e baixar os PDFs"),
     "financeiro_importar": ("Importar meses", "Importar o pacote do mês gerado pelo GERAR RPV BANCOS (substitui o mês, se já existir)"),
     "financeiro_editar": ("Conferir e ajustar", "Marcar levantamentos como conferidos e ajustar valores, IR e observações da contabilidade"),
+    "financeiro_complemento": ("Abrir o Complemento Positivo", "Ver as prestações de contas e os honorários por cliente, os comprovantes e gerar relatórios"),
+    "financeiro_complemento_editar": ("Lançar no Complemento Positivo", "Criar, editar, importar e excluir prestações de contas e anexar comprovantes"),
     # módulo azul – Petições Iniciais
     "peticoes": ("Abrir as Petições Iniciais", "Montar petições iniciais a partir da ficha e dos documentos do cliente e baixar o Word"),
 }

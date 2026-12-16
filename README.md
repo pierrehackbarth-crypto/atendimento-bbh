@@ -218,6 +218,15 @@ A página "RPV BANCOS" (pasta `E:\BRUNA\RPV_BANCOS`) agora é a primeira ferrame
 - A página é a mesma do claude.ai; só o `web/adaptador.js` muda (grava na API do THANOS em vez do banco do claude.ai). JSZip e pdf-lib são servidos pelo próprio servidor (sem CDN).
 - Código: `app/financeiro_api.py` (servidor) e `app/static/financeiro/` (tela). Testes: `tests/test_financeiro.py`.
 
+### Financeiro – Complemento Positivo
+
+A página "Prestação de contas" do claude.ai virou a segunda ferramenta do módulo verde, com o nome **Complemento Positivo**, em `/financeiro/complemento/`: prestações de contas e honorários por cliente e processo (não pagou, parcelado, acordo, pago), honorários mensais sobre a tutela, comprovantes (PDF ou imagem, até 20 MB), importação de planilha, relatório em PDF e Excel.
+
+- **Permissões** no grupo "Financeiro": "Abrir o Complemento Positivo" (ver, baixar, gerar relatórios) e "Lançar no Complemento Positivo" (criar, editar, importar, excluir, anexar). **Fechadas por padrão**, separadas das do RPV Bancos.
+- **Trazer os dados da página antiga:** lá, "Exportar dados (JSON)"; aqui, "Importar dados (JSON)". Quem já existe (mesmo cliente e processo) é ignorado. Os comprovantes não vêm junto: anexe de novo.
+- **Dados** em `data/financeiro/complemento/` (entra na cópia diária de `data/`): `registros/<id>.json`, `anexos/`, `backup/` (cópia antes de cada alteração ou exclusão) e `atividade.jsonl`.
+- Código: `app/complemento_api.py` e `app/static/financeiro/complemento.html` + `web/complemento.js` (jsPDF e SheetJS servidos daqui mesmo). Testes: `tests/test_complemento.py`.
+
 ## 13. Petições Iniciais (joia azul)
 
 `/peticoes/` monta a petição inicial previdenciária a partir da ficha de atendimento e dos documentos da pasta do cliente. Primeira fase: benefícios por incapacidade (só auxílio-doença; auxílio-doença e/ou aposentadoria por incapacidade permanente, com auxílio-acidente subsidiário; auxílio-acidente).
