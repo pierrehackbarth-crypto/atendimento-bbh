@@ -72,7 +72,7 @@ def test_fluxo_completo(admin, env, cb):
     caso = e["casos"][0]
     assert caso["resp"] == env["b"] and caso["novidade"] and caso["recado"]["txt"] == "Conferir laudo"
     # B muda status e pede documento à cidade de A
-    assert cb.patch(f"/painel/api/casos/{cid}", json={"status": "Protocolado – em análise"}).status_code == 200
+    assert cb.patch(f"/painel/api/casos/{cid}", json={"status": "Protocolado – em análise", "faltantes": "PPP", "aguardar": "2027-03-16"}).status_code == 200
     assert cb.patch(f"/painel/api/casos/{cid}", json={"status": "Inventado"}).status_code == 400
     p = cb.post(f"/painel/api/casos/{cid}/pedidos", json={"cidade": "Blumenau", "docs": "Comprovante de residência"})
     assert p.status_code == 200
@@ -168,3 +168,18 @@ def test_cadastro_em_lote(admin, env, cb):
     k = login(TestClient(app), "kamilla.t@gmail.com", "Bola-azul-27")
     assert k.get("/painel/api/estado").json()["eu"]["cidades"] == ["Blumenau"]
     assert admin.post("/api/admin/users/lote", json={"texto": txt, "role": "admin"}).status_code == 400
+
+
+def test_importar_planilha(admin, env, cb):
+    _cfg(admin, env)
+    linhas = [{"cliente": "Fulano Teste", "servico": "Aposentadoria", "status": "Faltam documentos", "faltantes": "PPPS"},
+              {"cliente": "Ciclano Teste", "servico": "BPC/LOAS", "status": "Aguardando data", "aguardar": "2027-02-04"},
+              {"cliente": "Beltrana", "servico": "Revisão", "status": "Protocolado – em análise", "protocoloEm": "2026-08-28"},
+              {"cliente": "fulano teste", "servico": "aposentadoria"}, {"cliente": ""}]
+    assert cb.post("/painel/api/casos/importar", json={"linhas": linhas}).status_code == 403
+    r = admin.post("/painel/api/casos/importar", json={"linhas": linhas, "resp": env["b"]})
+    assert r.status_code == 200 and r.json() == {"criados": 3, "pulados": 1}
+    cs = {c["cliente"]: c for c in cb.get("/painel/api/estado").json()["casos"]}
+    assert cs["Fulano Teste"]["faltantes"] == "PPPS" and cs["Ciclano Teste"]["aguardar"] == "2027-02-04" and cs["Beltrana"]["protocoloEm"] == "2026-08-28"
+    assert all(c["resp"] == env["b"] for c in cs.values())
+    assert admin.post("/painel/api/casos/importar", json={"linhas": linhas}).json()["criados"] == 0

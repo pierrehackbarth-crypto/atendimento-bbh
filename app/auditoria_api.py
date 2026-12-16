@@ -133,7 +133,7 @@ def _painel():
                "pedido_reabrir": "Reabriu pedido de documento", "inss_colado": f"Leu {r.get('n', 0)} e-mail(s) do INSS colado(s)",
                "inss_caixa": f"Leu {r.get('n', 0)} e-mail(s) do INSS na caixa vinculada", "inss_ligar": f"Ligou e-mail do INSS (protocolo {r.get('protocolo', '')}) a um caso",
                "email_vinculado": "Vinculou a caixa de e-mail do INSS", "email_desvinculado": "Desvinculou a caixa de e-mail do INSS",
-               "config": "Alterou cidades e gestores do Meu Painel"}.get(a, a)
+               "config": "Alterou cidades e gestores do Meu Painel", "importacao": f"Importou {r.get('n', 0)} casos da planilha de controle"}.get(a, a)
         out.append({"t": r.get("t", ""), "u": r.get("u"), "m": "painel", "a": a, "txt": txt, "ref": r.get("cliente") or ""})
     return out
 

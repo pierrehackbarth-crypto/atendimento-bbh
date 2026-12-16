@@ -36,8 +36,9 @@ DIA_RX = re.compile(r"^\d{4}-\d{2}-\d{2}$")
 # etapa -> (nome, status possíveis). O primeiro status é o inicial da etapa.
 ETAPAS = {
     "distribuicao": ("Distribuição", ["A distribuir"]),
-    "administrativo": ("Administrativo (INSS)", ["Pendente", "Protocolado – em análise", "Com exigência",
-                                                 "Concluído – ver resultado", "Concluído – deferido", "Concluído – indeferido"]),
+    "administrativo": ("Administrativo (INSS)", ["A fazer", "Faltam documentos", "Aguardando data", "Pronto para protocolo",
+                                                 "Protocolado – em análise", "Com exigência", "Concluído – ver resultado",
+                                                 "Concluído – deferido", "Concluído – indeferido", "Acompanhar implantação"]),
     "inicial": ("Petição inicial", ["Pendente", "Concluída"]),
     "correcao": ("Correção", ["Pendente", "Pronto para protocolo"]),
     "protocolo": ("Protocolo judicial", ["Pendente", "Protocolado"]),
@@ -49,6 +50,7 @@ ORDEM = list(ETAPAS)
 PROXIMA = {
     ("distribuicao", None): "administrativo",
     ("administrativo", "Concluído – deferido"): "prestacao",
+    ("administrativo", "Acompanhar implantação"): "prestacao",
     ("administrativo", "Concluído – indeferido"): "inicial",
     ("inicial", None): "correcao",
     ("correcao", None): "protocolo",
@@ -63,7 +65,11 @@ CIDADES_PADRAO = {  # passado pelo Dr Pierre em 16/12/2026; a gestora/o administ
     "Ituporanga": ["Maria Eduarda"],
 }
 GESTORES_PADRAO = ["Bruna"]
-TEXTO = {"cliente": 200, "cpf": 20, "cidade": 60, "servico": 200, "processo": 40, "obs": 4000, "protocolo": 30}
+TEXTO = {"cliente": 200, "cpf": 20, "cidade": 60, "servico": 200, "processo": 40, "obs": 4000, "protocolo": 30, "faltantes": 1000}
+# espécies que a Bruna usa na planilha de controle (a tela sugere; aceita outra)
+ESPECIES = ["Aposentadoria", "Aposentadoria especial", "Aposentadoria rural", "Auxílio-doença", "Auxílio-acidente", "BPC/LOAS",
+            "Pensão por morte", "Revisão", "Acréscimo de 25%", "Reabertura", "Salário-maternidade"]
+DATAS = ("prazo", "aguardar", "protocoloEm")
 EXIGENCIA_DIAS = 30
 
 
@@ -283,6 +289,9 @@ def _aplicar_no_caso(caso, u, d, origem, quando=None):
             inss[k] = d[k]
     inss["protocolo"] = d["protocolo"]
     inss["em"] = quando or _agora()
+    m = re.match(r"(\d{2})/(\d{2})/(\d{4})$", d.get("data") or "")
+    if m and not caso.get("protocoloEm"):
+        caso["protocoloEm"] = f"{m.group(3)}-{m.group(2)}-{m.group(1)}"
     novo = _status_por_email(d.get("status", ""))
     antes = caso.get("status")
     if caso.get("etapa") == "administrativo" and novo and novo != antes:
@@ -461,7 +470,7 @@ def estado(user=Depends(painel_user), db=Depends(get_db)):
         e = email_cfg() if user.role == "admin" or g else {}
         return {
             "eu": {**_publico(user), "gestor": g, "admin": user.role == "admin", "cidades": sorted(cids)},
-            "etapas": [{"k": k, "nome": ETAPAS[k][0], "status": ETAPAS[k][1]} for k in ORDEM],
+            "etapas": [{"k": k, "nome": ETAPAS[k][0], "status": ETAPAS[k][1]} for k in ORDEM], "especies": ESPECIES,
             "proxima": [{"etapa": a, "status": b, "para": c} for (a, b), c in PROXIMA.items()],
             "pessoas": pessoas, "config": {"cidades": cfg.get("cidades") or [], "gestores": cfg.get("gestores") or [], "padrao": bool(cfg.get("padrao"))},
             "casos": casos, "pedidos": peds,
@@ -494,7 +503,8 @@ async def novo_caso(request: Request, user=Depends(painel_user), db=Depends(get_
             raise HTTPException(400, "Etapa inválida")
         resp = _usuario_valido(db, d.get("resp"))
         cid = secrets.token_hex(8)
-        caso = {"id": cid, "cliente": cli, **{k: _texto(d.get(k), k) for k in ("cpf", "cidade", "servico", "processo", "obs")},
+        caso = {"id": cid, "cliente": cli, **{k: _texto(d.get(k), k) for k in ("cpf", "cidade", "servico", "processo", "obs", "faltantes")},
+                **{k: d.get(k) if DIA_RX.match(str(d.get(k) or "")) else "" for k in ("aguardar", "protocoloEm")},
                 "etapa": etapa, "status": ETAPAS[etapa][1][0], "resp": resp, "criado": _agora(), "criadoPor": user.id,
                 "inss": {"protocolo": re.sub(r"\D", "", _texto(d.get("protocolo"), "protocolo"))} if d.get("protocolo") else {},
                 "prazo": d.get("prazo") if DIA_RX.match(str(d.get("prazo") or "")) else "", "hist": []}
@@ -509,6 +519,49 @@ async def novo_caso(request: Request, user=Depends(painel_user), db=Depends(get_
         return caso
 
 
+@router.post("/casos/importar")
+async def importar(request: Request, user=Depends(painel_user), db=Depends(get_db)):
+    """Traz a planilha de controle da Bruna (lida no navegador): uma linha = um caso no Administrativo.
+    Pula quem já tem caso aberto com o mesmo nome e espécie."""
+    d = await _corpo(request, 5_000_000)
+    linhas = d.get("linhas")
+    if not isinstance(linhas, list) or len(linhas) > 5000:
+        raise HTTPException(400, "Planilha inválida")
+    L = loja()
+    with L.trava:
+        cfg = _config(L, db)
+        if not gestor(user, cfg):
+            raise HTTPException(403, "Só a gestão importa a planilha")
+        resp = _usuario_valido(db, d.get("resp"))
+        chave = lambda cli, esp: (_sem_acento(cli), _sem_acento(esp))
+        abertos = {chave(c.get("cliente"), c.get("servico")) for c in L.estado["casos"].values() if c.get("etapa") != "encerrado"}
+        criados, pulados = 0, 0
+        for x in linhas:
+            if not isinstance(x, dict):
+                continue
+            cli = _texto(x.get("cliente"), "cliente")
+            if not cli:
+                continue
+            esp = _texto(x.get("servico"), "servico")
+            if chave(cli, esp) in abertos:
+                pulados += 1
+                continue
+            st = x.get("status") if x.get("status") in ETAPAS["administrativo"][1] else "A fazer"
+            cid = secrets.token_hex(8)
+            caso = {"id": cid, "cliente": cli, "servico": esp, "cpf": "", "cidade": _texto(x.get("cidade"), "cidade"), "processo": "",
+                    "obs": _texto(x.get("obs"), "obs"), "faltantes": _texto(x.get("faltantes"), "faltantes"),
+                    **{k: x.get(k) if DIA_RX.match(str(x.get(k) or "")) else "" for k in ("aguardar", "protocoloEm")},
+                    "etapa": "administrativo", "status": st, "resp": resp, "criado": _agora(), "criadoPor": user.id,
+                    "inss": {}, "prazo": "", "hist": [], "novidade": bool(resp and resp != user.id)}
+            _hist(caso, user, "importado", etapaPara="administrativo", para=resp)
+            L.estado["casos"][cid] = caso
+            abertos.add(chave(cli, esp))
+            criados += 1
+        L.gravar()
+        L.registrar(user, "importacao", n=criados)
+        return {"criados": criados, "pulados": pulados}
+
+
 @router.patch("/casos/{cid}")
 async def editar_caso(cid: str, request: Request, user=Depends(painel_user), db=Depends(get_db)):
     """Dados do caso e status DENTRO da etapa (ex.: Pendente → Protocolado). Só quem está com o caso ou a gestão."""
@@ -521,7 +574,7 @@ async def editar_caso(cid: str, request: Request, user=Depends(painel_user), db=
         if not (g or caso.get("resp") == user.id):
             raise HTTPException(403, "O caso não está com você")
         mud = []
-        for k in ("cliente", "cpf", "cidade", "servico", "processo", "obs"):
+        for k in ("cliente", "cpf", "cidade", "servico", "processo", "obs", "faltantes"):
             if k in d:
                 v = _texto(d[k], k)
                 if k == "cliente" and not v:
@@ -534,12 +587,14 @@ async def editar_caso(cid: str, request: Request, user=Depends(painel_user), db=
             if p != (caso.get("inss") or {}).get("protocolo", ""):
                 caso.setdefault("inss", {})["protocolo"] = p
                 mud.append("protocolo")
-        if "prazo" in d:
-            p = str(d["prazo"] or "")
-            if p and not DIA_RX.match(p):
-                raise HTTPException(400, "Prazo inválido")
-            caso["prazo"] = p
-            mud.append("prazo")
+        for k in DATAS:
+            if k in d:
+                p = str(d[k] or "")
+                if p and not DIA_RX.match(p):
+                    raise HTTPException(400, "Data inválida")
+                if p != caso.get(k, ""):
+                    caso[k] = p
+                    mud.append(k)
         if "status" in d and d["status"] != caso.get("status"):
             if d["status"] not in ETAPAS[caso["etapa"]][1]:
                 raise HTTPException(400, "Status inválido para esta etapa")
