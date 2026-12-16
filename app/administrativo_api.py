@@ -90,6 +90,44 @@ def _dia(v, campo="data"):
     return v
 
 
+TIPOS_EXIG = ["Exigência", "Perícia médica", "Avaliação social", "Outro"]
+
+
+def tipo_exig(txt: str) -> str:
+    t = P._sem_acento(txt)
+    if "pericia" in t:
+        return "Perícia médica"
+    if "avaliacao social" in t or "aval. social" in t or "avaliacao  social" in t:
+        return "Avaliação social"
+    return "Exigência"
+
+
+def nova_exig(caso, texto, prazo="", ciencia="", tipo=None, u=None, **extra) -> dict:
+    import secrets
+    e = {"id": secrets.token_hex(4), "texto": texto, "tipo": tipo if tipo in TIPOS_EXIG else tipo_exig(texto),
+         "ciencia": ciencia, "prazo": prazo, "u": u.id if u else None, "em": P._agora(), **extra}
+    caso.setdefault("exigencias", []).append(e)
+    return e
+
+
+def recalc(caso):
+    """O caso fica "Com exigência" enquanto houver item em aberto (exigência, perícia, avaliação social);
+    o prazo do caso é o mais próximo deles. Sem item aberto, volta para "em análise"."""
+    import secrets
+    for e in caso.get("exigencias") or []:
+        e.setdefault("id", secrets.token_hex(4))
+        e.setdefault("tipo", tipo_exig(e.get("texto", "")))
+    abertas = [e for e in caso.get("exigencias") or [] if not e.get("cumpridaEm")]
+    if caso.get("etapa") != "administrativo":
+        return
+    if abertas:
+        caso["status"] = "Com exigência"
+        datas = sorted(e["prazo"] for e in abertas if e.get("prazo"))
+        caso["prazo"] = datas[0] if datas else caso.get("prazo", "")
+    elif caso.get("status") == "Com exigência":
+        caso["status"], caso["prazo"] = "Protocolado – em análise", ""
+
+
 # ---------------------------------------------------------------- telas
 @router.get("/sessao")
 def sessao(request: Request, db=Depends(get_db)):
@@ -120,9 +158,9 @@ def estado(user=Depends(adm_user), db=Depends(get_db)):
             "eu": {**P._publico(user), "gestor": g, "admin": user.role == "admin",
                    "tramitacao": has(user, "tramitacao"), "gravarTramitacao": has(user, "administrativo_tramitacao")},
             "status": {"requerimento": REQUERIMENTO, "acompanhamento": ACOMPANHAMENTO, "exigencia": EXIGENCIA, "resultado": RESULTADO},
-            "especies": P.ESPECIES, "exigenciaDias": P.EXIGENCIA_DIAS, "pessoas": pessoas,
+            "especies": P.ESPECIES, "tiposExigencia": TIPOS_EXIG, "exigenciaDias": P.EXIGENCIA_DIAS, "pessoas": pessoas,
             "config": {"requerimentos": cfga.get("requerimentos") or [], "exigencias": cfga.get("exigencias") or [], "padrao": bool(cfga.get("padrao"))},
-            "casos": casos, "saidos": saidos, "inssSemCaso": L.estado.get("inss_sem_caso") or [],
+            "casos": casos, "saidos": saidos, "cumpridas": (L.estado.get("adm_cumpridas") or [])[-3000:], "inssSemCaso": L.estado.get("inss_sem_caso") or [],
             "tramitacaoConectado": T.estado()["conectado"], "rev": L.estado["rev"],
         }
 
@@ -201,6 +239,21 @@ async def editar(cid: str, request: Request, user=Depends(adm_user), db=Depends(
                 if v != caso.get(k, ""):
                     caso[k] = v
                     mud.append(k)
+        itens = d.get("itens")  # prazos/textos dos itens em aberto (prorrogação pedida ao INSS)
+        if isinstance(itens, list):
+            for it in itens[:50]:
+                e = next((e for e in caso.get("exigencias") or [] if isinstance(it, dict) and e.get("id") == it.get("id")), None)
+                if not e:
+                    continue
+                if "prazo" in it:
+                    v = _dia(it["prazo"], "prazo")
+                    if v != e.get("prazo"):
+                        e["prazo"] = v
+                        mud.append("prazo")
+                if "texto" in it and P._texto(it["texto"], "obs") and P._texto(it["texto"], "obs") != e.get("texto"):
+                    e["texto"] = P._texto(it["texto"], "obs")
+                    mud.append("exigencia")
+            recalc(caso)
         if "status" in d and d["status"] != caso.get("status"):
             if d["status"] not in P.ETAPAS["administrativo"][1]:
                 raise HTTPException(400, "Status inválido")
@@ -235,12 +288,13 @@ async def exigencia(cid: str, request: Request, user=Depends(adm_user), db=Depen
         dias = d.get("dias", P.EXIGENCIA_DIAS)
         if not isinstance(dias, int) or isinstance(dias, bool) or not 1 <= dias <= 365:
             raise HTTPException(400, "Prazo inválido")
-        prazo = (date.fromisoformat(ciencia) + timedelta(days=dias)).isoformat()
-        caso.setdefault("exigencias", []).append({"texto": txt, "ciencia": ciencia, "prazo": prazo, "u": user.id, "em": P._agora()})
+        prazo = _dia(d.get("prazo"), "prazo") or (date.fromisoformat(ciencia) + timedelta(days=dias)).isoformat()
+        nova_exig(caso, txt, prazo, ciencia, d.get("tipo"), user)
         de = caso.get("status")
-        caso["status"], caso["prazo"] = "Com exigência", prazo
+        recalc(caso)
         caso["recado"] = {"txt": f"Exigência: {txt}"[:600], "u": user.id, "em": P._agora()}
-        P._hist(caso, user, "status", de=de, para_status="Com exigência", etapa="administrativo")
+        if de != "Com exigência":
+            P._hist(caso, user, "status", de=de, para_status="Com exigência", etapa="administrativo")
         if L.estado.get("adm") is None:
             L.estado["adm"] = {k: v for k, v in cfga.items() if k != "padrao"}
         passar_exigencia(L, caso, user)
@@ -262,16 +316,142 @@ async def cumprida(cid: str, request: Request, user=Depends(adm_user), db=Depend
             raise HTTPException(400, "O caso não está com exigência")
         em = _dia(d.get("em"), "data do cumprimento") or date.today().isoformat()
         obs = P._texto(d.get("obs"), "obs")
-        ex = caso.setdefault("exigencias", [])
-        if not ex:
-            ex.append({"texto": "(exigência registrada pelo e-mail do INSS)", "ciencia": "", "prazo": caso.get("prazo", ""), "u": None, "em": P._agora()})
-        ex[-1].update({"cumpridaEm": em, "cumpridaPor": user.id, "obs": obs})
-        caso["status"], caso["prazo"] = "Protocolado – em análise", ""
-        P._hist(caso, user, "status", de="Com exigência", para_status="Protocolado – em análise", etapa="administrativo", obs=obs)
+        recalc(caso)
+        abertas = [e for e in caso.get("exigencias") or [] if not e.get("cumpridaEm")]
+        if not abertas:
+            abertas = [nova_exig(caso, "(exigência registrada pelo e-mail do INSS)", caso.get("prazo", ""))]
+        alvo = next((e for e in abertas if e["id"] == d.get("item")), None) if d.get("item") else abertas[-1]
+        if not alvo:
+            raise HTTPException(404, "Item não encontrado")
+        alvo.update({"cumpridaEm": em, "cumpridaPor": user.id, "obs": obs})
+        recalc(caso)
+        P._hist(caso, user, "cumprida", item=alvo.get("tipo"), texto=alvo.get("texto", "")[:200], obs=obs)
+        if caso["status"] != "Com exigência":
+            P._hist(caso, user, "status", de="Com exigência", para_status=caso["status"], etapa="administrativo")
         caso["atualizado"] = P._agora()
         L.gravar()
         L.registrar(user, "exigencia_cumprida", caso=cid, cliente=caso.get("cliente"))
         return caso
+
+
+# ---------------------------------------------------------------- importação das planilhas de controle
+TIPOS_IMPORT = ("exigencias", "cumpridas", "iniciais", "reaberturas")
+
+
+@router.post("/importar")
+async def importar(request: Request, user=Depends(adm_user), db=Depends(get_db)):
+    """Planilhas de controle do Administrativo (lidas no navegador; nada da planilha fica guardado além dos casos):
+      exigencias .. CONTROLE DE EXIGÊNCIAS / aba EXIGÊNCIAS: protocolo, cliente, CPF, o que pediu, prazo final
+      cumpridas ... aba CUMPRIDOS: protocolo, cliente, CPF, objeto, data → histórico de exigências cumpridas
+      iniciais .... PLANILHA 2026 / aba iniciais: cliente, espécie, previsão de protocolo, pendências, observações
+      reaberturas . aba reaberturas: cliente, benefício, pendências, observações
+    Não duplica: exigência pelo protocolo (ou CPF), requerimento pelo nome + espécie de um caso aberto."""
+    d = await P._corpo(request, 5_000_000)
+    tipo, linhas = d.get("tipo"), d.get("linhas")
+    if tipo not in TIPOS_IMPORT or not isinstance(linhas, list) or len(linhas) > 5000:
+        raise HTTPException(400, "Planilha inválida")
+    L = P.loja()
+    with L.trava:
+        cfgp, cfga = P._config(L, db), _cfg(L, db)
+        if not (P.gestor(user, cfgp) or user.id in (cfga.get("requerimentos") or []) or user.id in (cfga.get("exigencias") or [])):
+            raise HTTPException(403, "Só o Administrativo (ou a gestão) importa as planilhas")
+        resp = P._usuario_valido(db, d.get("resp")) if "resp" in d else None
+        casos = L.estado["casos"]
+        sa = P._sem_acento
+        por_cpf = {_cpf(c.get("cpf")): c for c in casos.values() if len(_cpf(c.get("cpf"))) == 11 and c.get("etapa") == "administrativo"}
+        abertos = {(sa(c.get("cliente")), sa(c.get("servico"))) for c in casos.values() if c.get("etapa") != "encerrado"}
+        nomes_abertos = {sa(c.get("cliente")) for c in casos.values() if c.get("etapa") == "administrativo"}
+        criados = atualizados = pulados = 0
+        hist = L.estado.setdefault("adm_cumpridas", [])
+        vistos = {(h.get("protocolo"), h.get("objeto"), h.get("em")) for h in hist}
+
+        def novo(cli, **extra):
+            import secrets
+            cid = secrets.token_hex(8)
+            c = {"id": cid, "cliente": cli, "cpf": "", "cidade": "", "servico": "", "processo": "", "obs": "", "faltantes": "",
+                 "etapa": "administrativo", "status": "A fazer", "resp": resp, "criadoPor": user.id, "criado": P._agora(),
+                 "atualizado": P._agora(), "prazo": "", "aguardar": "", "protocoloEm": "", "inss": {}, "hist": [],
+                 "novidade": bool(resp and resp != user.id)}
+            c.update(extra)
+            P._hist(c, user, "importado", etapaPara="administrativo", para=resp, origem="administrativo")
+            casos[cid] = c
+            return c
+
+        for x in linhas:
+            if not isinstance(x, dict):
+                continue
+            cli = P._texto(x.get("cliente"), "cliente")
+            prot = re.sub(r"\D", "", str(x.get("protocolo") or ""))[:25]
+            cpf = P._texto(x.get("cpf"), "cpf")
+            if not cli and not prot:
+                continue
+            if tipo == "exigencias":
+                prazo = str(x.get("prazo") or "")
+                prazo = prazo if P.DIA_RX.match(prazo) else ""
+                txt = P._texto(x.get("texto"), "obs") or "Exigência do INSS"
+                pn = sa(cli).split(" ")[0] if cli else ""
+                cands = [c for c in casos.values() if prot and (c.get("inss") or {}).get("protocolo") == prot]
+                # o mesmo protocolo às vezes aparece para clientes diferentes na planilha: confere o primeiro nome
+                c = next((c for c in cands if not pn or sa(c.get("cliente")).split(" ")[0] == pn), None)
+                if not c and len(_cpf(cpf)) == 11:
+                    c = por_cpf.get(_cpf(cpf))
+                if c and c.get("etapa") != "administrativo":
+                    pulados += 1
+                    continue
+                if c:
+                    if any(P._sem_acento(e.get("texto")) == P._sem_acento(txt) and e.get("prazo") == prazo for e in c.get("exigencias") or []):
+                        pulados += 1
+                        continue
+                    antes = c.get("status")
+                    nova_exig(c, txt, prazo, "", None, user, planilha=True)
+                    recalc(c)
+                    if antes != c["status"]:
+                        P._hist(c, user, "status", de=antes, para_status=c["status"], etapa="administrativo")
+                    if prot:
+                        c.setdefault("inss", {})["protocolo"] = prot
+                    if cpf and not c.get("cpf"):
+                        c["cpf"] = cpf
+                    if resp and c.get("resp") != resp:
+                        P._hist(c, user, "atribuir", etapa="administrativo", deResp=c.get("resp"), para=resp)
+                        c["resp"] = resp
+                    c["atualizado"] = P._agora()
+                    atualizados += 1
+                else:
+                    c = novo(cli or f"Protocolo {prot}", cpf=cpf, status="Com exigência", prazo=prazo, inss={"protocolo": prot} if prot else {})
+                    nova_exig(c, txt, prazo, "", None, user, planilha=True)
+                    recalc(c)
+                    if len(_cpf(cpf)) == 11:
+                        por_cpf[_cpf(cpf)] = c
+                    criados += 1
+            elif tipo == "cumpridas":
+                em = str(x.get("em") or "")
+                em = em if P.DIA_RX.match(em) else ""
+                obj = P._texto(x.get("texto"), "obs")
+                if (prot, obj, em) in vistos:
+                    pulados += 1
+                    continue
+                vistos.add((prot, obj, em))
+                hist.append({"protocolo": prot, "cliente": cli, "cpf": cpf, "objeto": obj, "em": em, "importadoPor": user.id})
+                criados += 1
+            else:
+                esp = P._texto(x.get("servico"), "servico")
+                if tipo == "reaberturas":
+                    esp = ("Reabertura – " + esp) if esp and not sa(esp).startswith("reabertura") else (esp or "Reabertura")
+                if (sa(cli), sa(esp)) in abertos or (not x.get("servico") and sa(cli) in nomes_abertos):
+                    pulados += 1
+                    continue
+                falt = P._texto(x.get("faltantes"), "faltantes")
+                ag = str(x.get("aguardar") or "")
+                ag = ag if P.DIA_RX.match(ag) else ""
+                st = "Faltam documentos" if falt and not re.match(r"(?i)^(ok|-|nenhum|nenhuma)$", falt) else \
+                    "Aguardando data" if ag and ag > date.today().isoformat() else "A fazer"
+                novo(cli, servico=esp, faltantes=falt, aguardar=ag, status=st, obs=P._texto(x.get("obs"), "obs"))
+                abertos.add((sa(cli), sa(esp)))
+                criados += 1
+        L.estado["adm_cumpridas"] = hist[-20000:]
+        L.gravar()
+        L.registrar(user, "adm_importar", tipo=tipo, n=criados, atualizados=atualizados)
+        return {"criados": criados, "atualizados": atualizados, "pulados": pulados}
 
 
 # ---------------------------------------------------------------- Tramitação Inteligente
@@ -435,8 +615,10 @@ def tram_atualizar(cid: str, user=Depends(adm_user), db=Depends(get_db)):
 
 
 @router.post("/casos/{cid}/tramitacao/prazo")
-def tram_prazo(cid: str, user=Depends(adm_user), db=Depends(get_db)):
-    """Lança no Tramitação o prazo da exigência (30 dias corridos da ciência, sem suspensão no recesso)."""
+async def tram_prazo(cid: str, request: Request, user=Depends(adm_user), db=Depends(get_db)):
+    """Lança no Tramitação o item em aberto: exigência = prazo (dias corridos da ciência, sem suspensão no recesso);
+    perícia médica / avaliação social = perícia na data marcada."""
+    d = await P._corpo(request) if int(request.headers.get("content-length") or 0) else {}
     if not has(user, "administrativo_tramitacao"):
         raise HTTPException(403, "Sem permissão: Gravar no Tramitação")
     L = P.loja()
@@ -444,19 +626,25 @@ def tram_prazo(cid: str, user=Depends(adm_user), db=Depends(get_db)):
         caso = P._caso(L, cid)
         _pode_tram(user, caso, L, db)
         t = caso.get("tram") or {}
-        ex = (caso.get("exigencias") or [{}])[-1]
-        if caso.get("status") != "Com exigência" or not caso.get("prazo"):
-            raise HTTPException(400, "O caso não está com exigência")
+        recalc(caso)
+        abertas = [e for e in caso.get("exigencias") or [] if not e.get("cumpridaEm") and e.get("prazo")]
+        ex = next((e for e in abertas if e["id"] == d.get("item")), None) if d.get("item") else (abertas[-1] if abertas else None)
+        if not ex:
+            raise HTTPException(400, "Não há exigência em aberto com prazo")
         if ex.get("tramAtividade"):
             raise HTTPException(400, "O prazo desta exigência já está no Tramitação")
         if not (t.get("processo") or t.get("cliente")):
             raise HTTPException(400, "Ligue primeiro o requerimento ao Tramitação")
-        ciencia = ex.get("ciencia") or (date.fromisoformat(caso["prazo"]) - timedelta(days=P.EXIGENCIA_DIAS)).isoformat()
-        dias = (date.fromisoformat(caso["prazo"]) - date.fromisoformat(ciencia)).days or P.EXIGENCIA_DIAS
-        args = {"command": "create", "activity_type": "Deadline", "title": f"Exigência INSS – {caso.get('cliente', '')}"[:200],
-                "description": (ex.get("texto") or "Exigência do INSS")[:2000], "start_date": caso["prazo"],
-                "deadline_start_on": ciencia, "deadline_days": dias, "deadline_counting": "dias_corridos",
-                "deadline_suspended_in_recess": False}
+        if ex.get("tipo") in ("Perícia médica", "Avaliação social"):
+            args = {"command": "create", "activity_type": "MedicalExam", "title": f"{ex['tipo']} INSS – {caso.get('cliente', '')}"[:200],
+                    "description": (ex.get("texto") or ex["tipo"])[:2000], "start_date": ex["prazo"]}
+        else:
+            ciencia = ex.get("ciencia") or (date.fromisoformat(ex["prazo"]) - timedelta(days=P.EXIGENCIA_DIAS)).isoformat()
+            dias = (date.fromisoformat(ex["prazo"]) - date.fromisoformat(ciencia)).days or P.EXIGENCIA_DIAS
+            args = {"command": "create", "activity_type": "Deadline", "title": f"Exigência INSS – {caso.get('cliente', '')}"[:200],
+                    "description": (ex.get("texto") or "Exigência do INSS")[:2000], "start_date": ex["prazo"],
+                    "deadline_start_on": ciencia, "deadline_days": max(dias, 1), "deadline_counting": "dias_corridos",
+                    "deadline_suspended_in_recess": False}
         if t.get("processo"):
             args["lawsuit_id"] = t["processo"]["id"]
         else:
@@ -464,8 +652,9 @@ def tram_prazo(cid: str, user=Depends(adm_user), db=Depends(get_db)):
     a = _tram("activities", args)
     with L.trava:
         caso = P._caso(L, cid)
-        if caso.get("exigencias"):
-            caso["exigencias"][-1]["tramAtividade"] = (a or {}).get("id") or True
+        for e in caso.get("exigencias") or []:
+            if e.get("id") == ex["id"]:
+                e["tramAtividade"] = (a or {}).get("id") or True
         P._hist(caso, user, "tramitacao", tipo="prazo")
         L.gravar()
         L.registrar(user, "tram_prazo", caso=cid, cliente=caso.get("cliente"))

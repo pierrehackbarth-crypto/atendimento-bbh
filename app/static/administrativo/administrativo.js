@@ -46,6 +46,15 @@
   const ini = id => { const p = nome(id).split(" ").filter(w => /^[A-Za-zÀ-ú]/.test(w)); return esc(((p[0] || "?")[0] + (p.length > 1 ? p[p.length - 1][0] : "")).toUpperCase()); };
   const pessoa = id => id ? `<span class="pes"><span class="av">${ini(id)}</span>${esc(primeiro(id))}</span>` : `<span class="tag aviso">a distribuir</span>`;
   const prot = c => (c.inss || {}).protocolo || "";
+  const abertas = c => (c.exigencias || []).filter(e => !e.cumpridaEm);
+  const itensAbertos = cs => cs.flatMap(c => { const a = abertas(c); return (a.length ? a : [{ id: "", texto: "", tipo: "Exigência", prazo: c.prazo }]).map(e => ({ c, e })); });
+  const TIPO_COR = { "Exigência": ["#c2410c", "#ffedd5"], "Perícia médica": ["#7c3aed", "#ede9fe"], "Avaliação social": ["#0f766e", "#ccfbf1"], "Outro": ["#334155", "#e2e8f0"] };
+  const tipoChip = t => { const k = TIPO_COR[t] || TIPO_COR.Outro; return `<span class="st" style="--st:${k[0]};--sb:${k[1]}">${esc(t || "Exigência")}</span>`; };
+  function prazoDe(d) {
+    if (!d) return `<span class="muted">sem prazo</span>`;
+    const n = dias(d), k = n < 0 ? "v" : n <= 5 ? "p" : "ok";
+    return `<span class="prazo ${k}">${dataBR(d)} · ${n < 0 ? `vencido há ${-n} dia(s)` : n === 0 ? "hoje" : `faltam ${n} dia(s)`}</span>`;
+  }
   const doStatus = lista => S.casos.filter(c => lista.includes(c.status));
   function prazoTag(c) {
     if (!c.prazo) return "";
@@ -93,30 +102,30 @@
 
   function desenhar() {
     const req = doStatus(S.status.requerimento), exi = doStatus(S.status.exigencia), ana = doStatus(S.status.acompanhamento), res = doStatus(S.status.resultado);
-    const vencendo = exi.filter(c => c.prazo && dias(c.prazo) <= 5).length;
+    const itensExi = itensAbertos(exi), vencendo = itensExi.filter(x => x.e.prazo && dias(x.e.prazo) <= 5).length;
     const semTram = [...req, ...ana, ...exi].filter(c => prot(c) && !(c.tram || {}).processo).length;
-    const abas = [["requerimentos", "Requerimentos iniciais", req.length], ["exigencias", "Exigências e prazos", exi.length], ["analise", "Em análise no INSS", ana.length],
-      ["resultados", "Resultados", res.length], ["inss", "E-mails do INSS sem caso", S.inssSemCaso.length]];
+    const abas = [["requerimentos", "Requerimentos iniciais", req.length], ["exigencias", "Exigências e prazos", itensExi.length], ["analise", "Em análise no INSS", ana.length],
+      ["resultados", "Resultados", res.length], ["cumpridas", "Exigências cumpridas", 0], ["inss", "E-mails do INSS sem caso", S.inssSemCaso.length]];
     if (S.eu.gestor) abas.push(["config", "Quem faz o quê", 0]);
     const qtd = st => req.filter(c => c.status === st).length;
     $("#app").innerHTML = `${window.ADM_API ? `<div class="demo">Demonstração com dados fictícios: nada aqui é real e nada é gravado no Tramitação.</div>` : ""}
     <section class="hero"><div class="in">
       <h1>Processo Administrativo</h1>
       <div class="sub">Requerimentos iniciais do INSS (${esc(nomesCfg("requerimentos") || "Lana")}) · exigências e prazos administrativos (${esc(nomesCfg("exigencias") || "Helena")}) · Tramitação Inteligente ${S.tramitacaoConectado ? "conectado" : "<b>não conectado</b>"}</div>
-      <div class="acoes"><button class="btn primary" id="novo">+ Novo requerimento</button><a class="btn" href="/painel/">Abrir o Meu Painel</a></div>
+      <div class="acoes"><button class="btn primary" id="novo">+ Novo requerimento</button><button class="btn" id="importar">Importar planilhas de controle</button><a class="btn" href="/painel/">Abrir o Meu Painel</a></div>
       <div class="cont">
         <button data-ir="requerimentos" data-st="A fazer"><b>${qtd("A fazer")}</b><span>A fazer</span></button>
         <button data-ir="requerimentos" data-st="Faltam documentos"><b>${qtd("Faltam documentos")}</b><span>Faltam documentos</span></button>
         <button data-ir="requerimentos" data-st="Pronto para protocolo"><b>${qtd("Pronto para protocolo")}</b><span>Prontos para protocolar</span></button>
-        <button data-ir="exigencias" class="${vencendo ? "alerta" : ""}"><b>${exi.length}</b><span>Exigências abertas (${vencendo} vencendo ou vencidas)</span></button>
+        <button data-ir="exigencias" class="${vencendo ? "alerta" : ""}"><b>${itensExi.length}</b><span>Exigências, perícias e avaliações em aberto (${vencendo} vencendo ou vencidas)</span></button>
         <button data-ir="analise"><b>${ana.length}</b><span>Em análise no INSS</span></button>
         <button data-ir="analise" class="${semTram ? "alerta" : ""}"><b>${semTram}</b><span>Protocolados sem processo no Tramitação</span></button>
       </div></div></section>
     <main class="wrap">
       <nav class="abas">${abas.map(([k, t, n]) => `<button data-aba="${k}" class="${ABA === k ? "on" : ""}">${t}${n ? `<span class="n">${n}</span>` : ""}</button>`).join("")}</nav>
-      ${["requerimentos", "exigencias", "analise", "resultados"].includes(ABA) ? `<div class="filtro"><input type="search" id="busca" placeholder="Buscar cliente, CPF ou protocolo" value="${esc(FILTRO.q)}">
+      ${["requerimentos", "exigencias", "analise", "resultados", "cumpridas"].includes(ABA) ? `<div class="filtro"><input type="search" id="busca" placeholder="Buscar cliente, CPF ou protocolo" value="${esc(FILTRO.q)}">
         <label class="pes"><input type="checkbox" id="meus" ${FILTRO.meus ? "checked" : ""}> Só os que estão comigo</label></div>` : ""}
-      ${({ requerimentos: () => telaReq(req), exigencias: () => telaExi(exi), analise: () => telaAnalise(ana), resultados: () => telaRes(res), inss: telaInss, config: telaConfig })[ABA]()}
+      ${({ requerimentos: () => telaReq(req), exigencias: () => telaExi(exi), analise: () => telaAnalise(ana), resultados: () => telaRes(res), cumpridas: telaCumpridas, inss: telaInss, config: telaConfig })[ABA]()}
     </main>`;
     ligar();
   }
@@ -131,14 +140,23 @@
       ${lista(cs, "Nenhum requerimento aqui. A Bruna distribui pelo Meu Painel, ou use “Novo requerimento”.")}`;
   }
   function telaExi(exi) {
-    const cs = filtrar(exi).sort((a, b) => String(a.prazo || "9").localeCompare(String(b.prazo || "9")));
-    if (!cs.length) return `<div class="vazio">Nenhuma exigência aberta. Quando o INSS mandar exigência (e-mail lido no Meu Painel) ou alguém registrar uma, ela aparece aqui com o prazo de ${S.exigenciaDias} dias.</div>`;
-    return `<div class="tabela"><table><thead><tr><th>Prazo</th><th>Cliente</th><th>Protocolo</th><th>O que o INSS pediu</th><th>Com</th><th>Tramitação</th></tr></thead><tbody>${cs.map(c => {
-      const ex = (c.exigencias || []).slice(-1)[0] || {};
-      return `<tr class="lin" data-caso="${esc(c.id)}"><td>${prazoTag(c)}</td><td class="cli">${esc(c.cliente)}<div class="muted">${esc(c.servico || "")}</div></td>
-        <td>${esc(prot(c))}</td><td style="max-width:420px">${esc((ex.texto || "").slice(0, 220))}${ex.ciencia ? `<div class="muted">ciência ${dataBR(ex.ciencia)}</div>` : ""}</td>
-        <td>${pessoa(c.resp)}</td><td>${ex.tramAtividade ? `<span class="tag ok">prazo lançado</span>` : tramTag(c)}</td></tr>`;
-    }).join("")}</tbody></table></div>`;
+    const todos = itensAbertos(filtrar(exi)).sort((a, b) => String(a.e.prazo || "9").localeCompare(String(b.e.prazo || "9")));
+    if (!todos.length) return `<div class="vazio">Nenhuma exigência aberta. Quando o INSS mandar exigência (e-mail lido no Meu Painel), quando alguém registrar uma ou quando a planilha de controle for importada, ela aparece aqui.</div>`;
+    const tipos = ["Exigência", "Perícia médica", "Avaliação social"];
+    const cnt = f => todos.filter(f).length;
+    const FT = FILTRO.tipo || "";
+    const filtros = { "": () => true, vencidas: x => x.e.prazo && dias(x.e.prazo) < 0, semana: x => x.e.prazo && dias(x.e.prazo) >= 0 && dias(x.e.prazo) <= 7 };
+    tipos.forEach(t => { filtros[t] = x => (x.e.tipo || "Exigência") === t; });
+    const its = todos.filter(filtros[FT] || filtros[""]);
+    const chipT = (k, rot, st) => `<button data-tipo="${esc(k)}" class="${FT === k ? "on" : ""}" style="${st}">${rot}<b>${cnt(filtros[k])}</b></button>`;
+    return `<div class="chips">${chipT("", "Todos", "--st:#431407;--sb:#ffedd5")}${chipT("vencidas", "Vencidos", "--st:#b91c1c;--sb:#fee2e2")}${chipT("semana", "Próximos 7 dias", "--st:#b45309;--sb:#fef3c7")}
+      ${tipos.map(t => chipT(t, t === "Exigência" ? "Exigências" : t === "Perícia médica" ? "Perícias médicas" : "Avaliações sociais", `--st:${TIPO_COR[t][0]};--sb:${TIPO_COR[t][1]}`)).join("")}</div>
+      <div class="row" style="justify-content:space-between;margin-bottom:10px"><span class="muted">${its.length} item(ns) em aberto, do prazo mais próximo para o mais distante. Clique na linha para abrir o caso.</span>
+      <button class="btn sm" id="baixarExi">Baixar planilha (Excel)</button></div>
+      <div class="tabela"><table><thead><tr><th>Prazo final</th><th>Tipo</th><th>Cliente</th><th>CPF</th><th>Protocolo</th><th>O que o INSS pediu</th><th>Com</th><th>Tramitação</th></tr></thead><tbody>${its.map(({ c, e }) =>
+      `<tr class="lin" data-caso="${esc(c.id)}"><td>${prazoDe(e.prazo)}</td><td>${tipoChip(e.tipo)}</td><td class="cli">${esc(c.cliente)}<div class="muted">${esc(c.servico || "")}</div></td>
+        <td style="white-space:nowrap">${esc(c.cpf || "")}</td><td>${esc(prot(c))}</td><td style="max-width:380px">${esc((e.texto || "").slice(0, 220))}${e.ciencia ? `<div class="muted">ciência ${dataBR(e.ciencia)}</div>` : ""}</td>
+        <td>${pessoa(c.resp)}</td><td>${e.tramAtividade ? `<span class="tag ok">no Tramitação</span>` : tramTag(c)}</td></tr>`).join("")}</tbody></table></div>`;
   }
   function telaAnalise(ana) {
     const cs = filtrar(ana).sort((a, b) => String(a.protocoloEm || "").localeCompare(String(b.protocoloEm || "")));
@@ -156,6 +174,108 @@
       <div class="grupo"><h2>Já saíram do Administrativo <span class="qt">${saidos.length}</span></h2>${saidos.length ? `<div class="tabela"><table><thead><tr><th>Cliente</th><th>Protocolo</th><th>Etapa atual</th><th>Tramitação</th></tr></thead><tbody>${saidos.slice(0, 100).map(c =>
         `<tr class="lin" data-caso="${esc(c.id)}"><td class="cli">${esc(c.cliente)}</td><td>${esc(prot(c))}</td><td>${esc(c.status)} (${esc(c.etapa)})</td><td>${tramTag(c)}</td></tr>`).join("")}</tbody></table></div>` : `<div class="vazio">Nenhum.</div>`}</div>`;
   }
+  function telaCumpridas() {
+    const q = FILTRO.q.toLowerCase();
+    const hs = (S.cumpridas || []).filter(h => !q || (h.cliente + " " + h.cpf + " " + h.protocolo + " " + h.objeto).toLowerCase().includes(q))
+      .sort((a, b) => String(b.em).localeCompare(String(a.em)));
+    const doThanos = S.casos.flatMap(c => (c.exigencias || []).filter(e => e.cumpridaEm && !e.planilha).map(e => ({ cliente: c.cliente, cpf: c.cpf, protocolo: prot(c), objeto: e.texto, em: e.cumpridaEm, caso: c.id })))
+      .filter(h => !q || (h.cliente + " " + h.protocolo + " " + h.objeto).toLowerCase().includes(q));
+    const todas = [...doThanos, ...hs];
+    if (!todas.length) return `<div class="vazio">Nenhuma exigência cumprida ainda. Importe a aba CUMPRIDOS da planilha da Helena em “Importar planilhas de controle”.</div>`;
+    return `<p class="muted">${todas.length} exigência(s) cumprida(s)${todas.length > 400 ? ", mostrando as 400 mais recentes (use a busca)" : ""}.</p>
+      <div class="tabela"><table><thead><tr><th>Cumprida em</th><th>Cliente</th><th>CPF</th><th>Protocolo</th><th>Objeto</th></tr></thead><tbody>${todas.slice(0, 400).map(h =>
+      `<tr${h.caso ? ` class="lin" data-caso="${esc(h.caso)}"` : ""}><td>${dataBR(h.em)}</td><td class="cli">${esc(h.cliente)}</td><td style="white-space:nowrap">${esc(h.cpf || "")}</td><td>${esc(h.protocolo)}</td><td>${esc(h.objeto)}</td></tr>`).join("")}</tbody></table></div>`;
+  }
+
+  /* ---------------- planilhas de controle (lidas aqui no navegador) ---------------- */
+  const titulo = n => /[a-zà-ú]/.test(n) && /[A-ZÀ-Ú]/.test(n) ? n : n.toLowerCase().replace(/(^|\s)(\S)/g, (m, a, b) => a + b.toUpperCase()).replace(/ (Da|De|Do|Das|Dos|E) /g, x => x.toLowerCase());
+  const dataDe = v => {
+    if (typeof v === "number" && v > 3000 && v < 80000) { const d = new Date(Date.UTC(1899, 11, 30) + Math.round(v) * 864e5); return d.toISOString().slice(0, 10); }
+    if (v instanceof Date && !isNaN(v)) return `${v.getFullYear()}-${String(v.getMonth() + 1).padStart(2, "0")}-${String(v.getDate()).padStart(2, "0")}`;
+    const m = String(v || "").match(/(\d{1,2})\/(\d{1,2})\/(\d{4})/); return m ? `${m[3]}-${m[2].padStart(2, "0")}-${m[1].padStart(2, "0")}` : "";
+  };
+  const semAc = t => String(t || "").normalize("NFD").replace(/[\u0300-\u036f]/g, "").toUpperCase().trim();
+  const TIPOS = { exigencias: "Exigências abertas", cumpridas: "Exigências cumpridas (histórico)", iniciais: "Requerimentos iniciais a fazer", reaberturas: "Reaberturas a fazer" };
+  function lerPlanilha(wb, arquivo) {
+    const grupos = [];
+    for (const aba of wb.SheetNames) {
+      const rows = XLSX.utils.sheet_to_json(wb.Sheets[aba], { header: 1, raw: true, defval: "" });
+      let h = -1, cab = [];
+      for (let i = 0; i < Math.min(rows.length, 8); i++) { const c = rows[i].map(semAc); if (c.some(x => x === "CLIENTE" || x === "NOME")) { h = i; cab = c; break; } }
+      if (h < 0) continue;
+      const col = (...ts) => cab.findIndex(x => ts.some(t => x.startsWith(t)));
+      const iCli = col("CLIENTE", "NOME"), iProt = col("PROTOCOLO"), iCpf = col("CPF"), iPrazo = col("PRAZO"), iObj = col("OBJETO"),
+        iTexto = col("TIPO", "OBS"), iData = col("FATOS", "DATA"), iEsp = col("ESPECIE"), iPrev = col("PREVISAO"), iBen = col("BENEFICIO"),
+        iPend = col("PENDENCIA"), iObs = col("OBSERVA");
+      const tipo = iProt >= 0 && iObj >= 0 ? "cumpridas" : iProt >= 0 && iPrazo >= 0 ? "exigencias" : iEsp >= 0 ? "iniciais" : iBen >= 0 ? "reaberturas" : "";
+      if (!tipo) continue;
+      const linhas = [];
+      for (const r of rows.slice(h + 1)) {
+        const cli = String(r[iCli] || "").trim(), prot = String(r[iProt] ?? "").trim();
+        if (!cli && !prot) continue;
+        if (semAc(cli) === "CLIENTE" || semAc(cli) === "NOME") continue;
+        const x = { cliente: titulo(cli.replace(/\s+/g, " ")) };
+        if (tipo === "exigencias" || tipo === "cumpridas") { x.protocolo = prot; x.cpf = String(r[iCpf] || "").trim(); }
+        if (tipo === "exigencias") { x.texto = String(r[iTexto] || "").trim(); x.prazo = dataDe(r[iPrazo]); }
+        if (tipo === "cumpridas") { x.texto = String(r[iObj] || "").trim(); x.em = dataDe(r[iData]); }
+        if (tipo === "iniciais") { x.servico = String(r[iEsp] || "").trim(); x.aguardar = dataDe(r[iPrev]); x.faltantes = String(r[iPend] ?? "").trim(); x.obs = String(r[iObs] || "").trim(); }
+        if (tipo === "reaberturas") { x.servico = String(r[iBen] || "").trim(); x.faltantes = String(r[iPend] ?? "").trim(); x.obs = String(r[iObs] || "").trim(); }
+        linhas.push(x);
+      }
+      if (linhas.length) grupos.push({ arquivo, aba, tipo, linhas });
+    }
+    return grupos;
+  }
+  async function carregarXLSX() {
+    if (window.XLSX) return;
+    await new Promise((ok, erro) => { const sc = document.createElement("script"); sc.src = "/ficha/vendor/xlsx.full.min.js"; sc.onload = ok; sc.onerror = () => erro(new Error("Não consegui carregar o leitor de planilhas")); document.head.appendChild(sc); });
+  }
+  function formImportar() {
+    const optP = sel => `<option value="">— a distribuir (a Bruna escolhe) —</option>` + S.pessoas.map(p => `<option value="${esc(p.id)}" ${sel === p.id ? "selected" : ""}>${esc(p.nome)}</option>`).join("");
+    const padrao = { exigencias: S.config.exigencias[0] || "", iniciais: S.config.requerimentos[0] || "", reaberturas: "", cumpridas: "" };
+    modal(`<h2>Importar planilhas de controle</h2>
+      <p class="muted">Escolha uma ou mais planilhas (.xlsx). O sistema reconhece pelas colunas: <b>exigências abertas</b> (Protocolo, Nome, CPF, Tipo/Obs, Prazo), <b>exigências cumpridas</b> (Protocolo, Objeto, data), <b>requerimentos iniciais</b> (Cliente, Espécie, Previsão de protocolo, Pendências) e <b>reaberturas</b> (Cliente, Benefício, Pendências). A planilha é lida aqui no computador; só os casos vão para o THANOS. Nada é duplicado: a mesma exigência é achada pelo protocolo e o mesmo requerimento pelo nome e espécie.</p>
+      <input type="file" id="iArq" accept=".xlsx,.xls" multiple>
+      <div id="iPrev"></div>
+      <div class="acts"><button class="btn" data-fechar>Cancelar</button><button class="btn primary" id="iOk" disabled>Importar</button></div>`, () => {
+      let grupos = [];
+      $("#iArq").onchange = async e => {
+        $("#iPrev").innerHTML = `<p class="muted">Lendo…</p>`;
+        try {
+          await carregarXLSX(); grupos = [];
+          for (const f of e.target.files) grupos.push(...lerPlanilha(XLSX.read(await f.arrayBuffer(), { type: "array" }), f.name));
+        } catch (err) { $("#iPrev").innerHTML = `<p class="tag erro">${esc(err.message)}</p>`; return; }
+        if (!grupos.length) { $("#iPrev").innerHTML = `<p class="tag erro">Não achei nenhuma aba conhecida nessas planilhas.</p>`; return; }
+        $("#iPrev").innerHTML = grupos.map((g, i) => `<div class="quem"><label class="pes"><input type="checkbox" data-g="${i}" checked> <b>${esc(TIPOS[g.tipo])}</b></label>
+          <div class="muted">${esc(g.arquivo)} › aba “${esc(g.aba)}” · ${g.linhas.length} linha(s)</div>
+          ${g.tipo !== "cumpridas" ? `<label class="f">Quem recebe</label><select data-resp="${i}">${optP(padrao[g.tipo])}</select>` : `<div class="muted">Vai para a aba “Exigências cumpridas” e para o histórico do caso com o mesmo protocolo.</div>`}</div>`).join("")
+          + (grupos.filter(g => g.tipo === "exigencias").length > 1 ? `<p class="muted">Há mais de uma aba de exigências (as duas planilhas têm a lista). Pode deixar as duas marcadas: as repetidas são puladas.</p>` : "");
+        $("#iOk").disabled = false;
+      };
+      $("#iOk").onclick = async () => {
+        $("#iOk").disabled = true; $("#iOk").textContent = "Importando…";
+        let tot = { criados: 0, atualizados: 0, pulados: 0 };
+        try {
+          for (const [i, g] of grupos.entries()) {
+            if (!document.querySelector(`[data-g="${i}"]`).checked) continue;
+            const sel = document.querySelector(`[data-resp="${i}"]`);
+            const r = await api("POST", "/importar", { tipo: g.tipo, linhas: g.linhas, ...(sel ? { resp: sel.value || null } : {}) });
+            for (const k in tot) tot[k] += r[k] || 0;
+          }
+          fechar(); toast(`${tot.criados} novo(s), ${tot.atualizados} atualizado(s), ${tot.pulados} já existiam`); await carregar();
+        } catch (err) { toast(err.message, true); $("#iOk").disabled = false; $("#iOk").textContent = "Importar"; }
+      };
+    });
+  }
+  async function baixarExigencias() {
+    try { await carregarXLSX(); } catch (e) { toast(e.message, true); return; }
+    const linhas = itensAbertos(doStatus(S.status.exigencia)).sort((a, b) => String(a.e.prazo || "9").localeCompare(String(b.e.prazo || "9")))
+      .map(({ c, e }) => ({ Protocolo: prot(c), Nome: c.cliente, CPF: c.cpf || "", "Situação": "EXIGÊNCIA", TIPO: e.texto || e.tipo || "",
+        "PRAZO FINAL": e.prazo ? dataBR(e.prazo) : "", Categoria: e.tipo || "Exigência", Com: primeiro(c.resp) }));
+    const wb = XLSX.utils.book_new(); XLSX.utils.book_append_sheet(wb, XLSX.utils.json_to_sheet(linhas), "EXIGÊNCIAS");
+    XLSX.writeFile(wb, `exigencias-${hoje()}.xlsx`);
+  }
+
   function telaInss() {
     if (!S.inssSemCaso.length) return `<div class="vazio">Todos os e-mails do INSS lidos já estão ligados a um caso.</div>`;
     return `<p class="muted">E-mails de status do INSS cujo protocolo ainda não está em nenhum caso. Ligue cada um ao caso no Meu Painel (aba E-mails do INSS) ou abra um requerimento com o protocolo.</p>
@@ -175,10 +295,13 @@
   function ligar() {
     document.querySelectorAll("[data-aba]").forEach(b => b.onclick = () => { ABA = b.dataset.aba; desenhar(); });
     document.querySelectorAll(".cont [data-ir]").forEach(b => b.onclick = () => { ABA = b.dataset.ir; FILTRO.st = b.dataset.st || ""; desenhar(); });
+    document.querySelectorAll(".chips [data-tipo]").forEach(b => b.onclick = () => { FILTRO.tipo = b.dataset.tipo; desenhar(); });
     document.querySelectorAll(".chips [data-st]").forEach(b => b.onclick = () => { FILTRO.st = b.dataset.st; desenhar(); });
     document.querySelectorAll("[data-caso]").forEach(el => { el.onclick = () => abrirCaso(el.dataset.caso); el.onkeydown = e => { if (e.key === "Enter") abrirCaso(el.dataset.caso); }; });
     document.querySelectorAll("[data-novo-prot]").forEach(b => b.onclick = () => formNovo({ protocolo: b.dataset.novoProt, servico: b.dataset.novoServ }));
     const n = $("#novo"); if (n) n.onclick = () => formNovo();
+    const im = $("#importar"); if (im) im.onclick = formImportar;
+    const be = $("#baixarExi"); if (be) be.onclick = baixarExigencias;
     const m = $("#meus"); if (m) m.onchange = () => { FILTRO.meus = m.checked; desenhar(); };
     const q = $("#busca"); if (q) q.oninput = () => { FILTRO.q = q.value; clearTimeout(q.h); q.h = setTimeout(() => { desenhar(); const x = $("#busca"); x.focus(); x.setSelectionRange(x.value.length, x.value.length); }, 300); };
     const sc = $("#salvarCfg"); if (sc) sc.onclick = () => {
@@ -217,7 +340,6 @@
     if (!S.eu.tramitacao) return `<div class="tram"><h3>Tramitação Inteligente</h3><p class="muted">Seu usuário não tem a permissão “Tramitação Inteligente”.</p></div>`;
     if (!S.tramitacaoConectado) return `<div class="tram"><h3>Tramitação Inteligente</h3><p class="muted">O Tramitação ainda não está conectado neste servidor. O administrador conecta uma vez em Usuários › Conectar Tramitação.</p></div>`;
     const podeCriar = S.eu.gravarTramitacao && cl && !p && prot(c);
-    const ex = (c.exigencias || []).slice(-1)[0] || {};
     return `<div class="tram"><h3>Tramitação Inteligente</h3>
       <div class="lin">Cliente: ${cl ? `<b>${esc(cl.nome)}</b> <span class="muted">(nº ${esc(cl.id)})</span>` : `<span class="muted">ainda não achado</span>`}</div>
       <div class="lin">Processo administrativo: ${p ? `<b>${esc(p.number || p.title || p.id)}</b> ${p.status ? chip(p.status) : ""} ${p.resultado ? `<span class="tag">${esc(p.resultado)}</span>` : ""}
@@ -229,7 +351,7 @@
         <button class="btn sm" id="tBuscar">${cl ? "Procurar de novo pelo CPF" : "Achar no Tramitação pelo CPF"}</button>
         ${podeCriar ? `<button class="btn sm primary" id="tCriar">Criar o processo administrativo no Tramitação</button>` : ""}
         ${cl || p ? `<button class="btn sm" id="tAtualizar">Atualizar do Tramitação</button>` : ""}
-        ${S.eu.gravarTramitacao && c.status === "Com exigência" && (p || cl) && !ex.tramAtividade ? `<button class="btn sm" id="tPrazo">Lançar o prazo da exigência no Tramitação</button>` : ""}
+        
         ${p ? `<button class="btn sm perigo" id="tDesligar">Desligar</button>` : ""}
       </div>
       ${cl && !p && !prot(c) ? `<p class="muted" style="margin:8px 0 0">Depois do protocolo no INSS, informe o número acima e crie o processo no Tramitação.</p>` : ""}
@@ -240,7 +362,7 @@
   function linhaHist(h) {
     const quem = h.u ? esc(primeiro(h.u)) : "Sistema";
     const t = { start: "abriu o caso", status: `mudou o status: ${esc(h.de || "")} → <b>${esc(h.para_status || "")}</b>`, inss: `e-mail do INSS: <b>${esc(h.status || "")}</b>`,
-      atribuir: `passou para ${esc(primeiro(h.para))}${h.recado ? ` (${esc(h.recado)})` : ""}`, encaminhar: `encaminhou (${esc(h.etapaDe || "")} → ${esc(h.etapaPara || "")})`,
+      cumprida: `marcou como feito: ${esc(h.item || "")} ${esc((h.texto || "").slice(0, 80))}`, importado: `importou da planilha${h.para ? " para " + esc(primeiro(h.para)) : ""}`, atribuir: `passou para ${esc(primeiro(h.para))}${h.recado ? ` (${esc(h.recado)})` : ""}`, encaminhar: `encaminhou (${esc(h.etapaDe || "")} → ${esc(h.etapaPara || "")})`,
       tramitacao: { criar: "criou o processo no Tramitação", vincular: "ligou ao processo do Tramitação", prazo: "lançou o prazo da exigência no Tramitação" }[h.tipo] || "Tramitação" }[h.a] || esc(h.a);
     return `<div>${quem} ${t}<br><i>${quando(h.t)}</i></div>`;
   }
@@ -263,12 +385,19 @@
         <div><label class="f">Aguardar até</label><input type="date" id="cAg" value="${esc(c.aguardar || "")}"></div></div>
       <label class="f">Observações</label><textarea id="cObs" style="min-height:60px">${esc(c.obs || "")}</textarea>
       <div class="acts" style="justify-content:flex-start;margin-top:12px"><button class="btn primary" id="cSalvar">Salvar</button>
-        ${c.status !== "Com exigência" ? `<button class="btn" id="cExig">Registrar exigência do INSS</button>` : `<button class="btn primary" id="cCumprida">Exigência cumprida</button>`}
+        <button class="btn" id="cExig">${c.status === "Com exigência" ? "Registrar outro item (exigência, perícia, avaliação)" : "Registrar exigência do INSS"}</button>
         <a class="btn" href="/painel/">Encaminhar no Meu Painel</a></div>`
       : `<p class="muted">Este caso já saiu do Administrativo (${esc(c.etapa)}). Protocolo ${esc(prot(c))}.</p>`}
       ${blocoTram(c)}
-      ${(c.exigencias || []).length ? `<div class="sec"><h3>Exigências</h3>${c.exigencias.slice().reverse().map(e => `<div class="recado inss">${esc(e.texto)}
-        <div class="muted">${e.ciencia ? "ciência " + dataBR(e.ciencia) + " · " : ""}prazo ${dataBR(e.prazo)}${e.cumpridaEm ? ` · <b>cumprida em ${dataBR(e.cumpridaEm)}</b>${e.cumpridaPor ? " por " + esc(primeiro(e.cumpridaPor)) : ""}${e.obs ? " – " + esc(e.obs) : ""}` : ""}</div></div>`).join("")}</div>` : ""}
+      ${(c.exigencias || []).length ? `<div class="sec"><h3>Exigências, perícias e avaliações</h3>${abertas(c).sort((a, b) => String(a.prazo || "9").localeCompare(String(b.prazo || "9"))).map(e => `<div class="recado inss">
+        <div class="row" style="justify-content:space-between">${tipoChip(e.tipo)} ${prazoDe(e.prazo)}</div><div style="margin:6px 0">${esc(e.texto)}</div>
+        <div class="row">${noAdm ? `<label class="muted">Prazo final <input type="date" data-iprazo="${esc(e.id)}" value="${esc(e.prazo || "")}" style="width:auto;min-height:38px"></label>
+          <button class="btn sm primary" data-cumprir="${esc(e.id)}">${e.tipo === "Exigência" || !e.tipo ? "Cumprida" : "Realizada"}</button>` : ""}
+          ${S.eu.gravarTramitacao && noAdm && e.prazo && ((c.tram || {}).processo || (c.tram || {}).cliente) && !e.tramAtividade ? `<button class="btn sm" data-tprazo="${esc(e.id)}">Lançar no Tramitação</button>` : ""}
+          ${e.tramAtividade ? `<span class="tag ok">no Tramitação</span>` : ""}${e.ciencia ? `<span class="muted">ciência ${dataBR(e.ciencia)}</span>` : ""}</div></div>`).join("")}
+        ${(c.exigencias || []).filter(e => e.cumpridaEm).reverse().map(e => `<div class="recado" style="opacity:.85">${tipoChip(e.tipo)} ${esc(e.texto)}
+          <div class="muted"><b>${e.tipo && e.tipo !== "Exigência" ? "realizada" : "cumprida"} em ${dataBR(e.cumpridaEm)}</b>${e.cumpridaPor ? " por " + esc(primeiro(e.cumpridaPor)) : ""}${e.obs ? " – " + esc(e.obs) : ""}</div></div>`).join("")}
+        ${noAdm && abertas(c).length ? `<p class="muted">Para mudar um prazo (prorrogação pedida ao INSS), altere a data e clique em Salvar lá em cima.</p>` : ""}</div>` : ""}
       <div class="sec"><h3>Histórico</h3><div class="hist">${(c.hist || []).slice().reverse().map(linhaHist).join("") || "<i>sem registros</i>"}</div></div>
       <div class="acts"><button class="btn" data-fechar>Fechar</button></div>`, () => {
       const reabrir = async () => { await carregar(); abrirCaso(id); };
@@ -276,12 +405,13 @@
       const sv = $("#cSalvar"); if (sv) sv.onclick = async () => {
         try {
           await api("PATCH", "/casos/" + id, { cliente: $("#cCli").value, cpf: $("#cCpf").value, cidade: $("#cCid").value, servico: $("#cServ").value, protocolo: $("#cProt").value,
-            protocoloEm: $("#cDer").value, faltantes: $("#cFalt").value, aguardar: $("#cAg").value, obs: $("#cObs").value, status: $("#cSt").value });
+            protocoloEm: $("#cDer").value, itens: [...document.querySelectorAll("[data-iprazo]")].map(i => ({ id: i.dataset.iprazo, prazo: i.value })), faltantes: $("#cFalt").value, aguardar: $("#cAg").value, obs: $("#cObs").value, status: $("#cSt").value });
           toast("Salvo"); await reabrir();
         } catch (e) { toast(e.message, true); }
       };
       const ce = $("#cExig"); if (ce) ce.onclick = () => formExigencia(id);
-      const cc = $("#cCumprida"); if (cc) cc.onclick = () => formCumprida(id);
+      document.querySelectorAll("[data-cumprir]").forEach(x => x.onclick = () => formCumprida(id, x.dataset.cumprir));
+      document.querySelectorAll("[data-tprazo]").forEach(x => x.onclick = () => { x.disabled = true; tr("/tramitacao/prazo", "Lançado no Tramitação", { item: x.dataset.tprazo }); });
       const b = $("#tBuscar"); if (b) b.onclick = async () => {
         b.disabled = true; b.textContent = "Procurando…";
         try {
@@ -301,28 +431,32 @@
         cr.disabled = true; cr.textContent = "Criando…"; tr("/tramitacao/criar", "Processo criado no Tramitação");
       };
       const at = $("#tAtualizar"); if (at) at.onclick = () => { at.disabled = true; at.textContent = "Consultando…"; tr("/tramitacao/atualizar", "Atualizado do Tramitação"); };
-      const pz = $("#tPrazo"); if (pz) pz.onclick = () => { pz.disabled = true; tr("/tramitacao/prazo", "Prazo lançado no Tramitação"); };
       const dl = $("#tDesligar"); if (dl) dl.onclick = () => tr("/tramitacao/vincular", "Desligado", { processo: null });
     });
   }
 
   function formExigencia(id) {
-    modal(`<h2>Registrar exigência do INSS</h2><p class="muted">Prazo de ${S.exigenciaDias} dias corridos a partir da ciência. O caso passa para ${esc(nomesCfg("exigencias").split(",")[0] || "quem cuida das exigências")}.</p>
-      <label class="f">O que o INSS pediu *</label><textarea id="eTxt"></textarea>
-      <div class="g2"><div><label class="f">Data da ciência</label><input type="date" id="eCi" value="${hoje()}"></div><div><label class="f">Dias de prazo</label><input type="number" id="eDias" value="${S.exigenciaDias}" min="1" max="365"></div></div>
+    modal(`<h2>Registrar exigência do INSS</h2><p class="muted">O caso passa para ${esc(nomesCfg("exigencias").split(",")[0] || "quem cuida das exigências")}. Sem prazo final, conta ${S.exigenciaDias} dias corridos da ciência.</p>
+      <label class="f">Tipo</label><select id="eTipo">${(S.tiposExigencia || ["Exigência", "Perícia médica", "Avaliação social", "Outro"]).map(t => `<option>${esc(t)}</option>`).join("")}</select>
+      <label class="f">O que o INSS pediu *</label><textarea id="eTxt" placeholder="Ex.: CTPS, juntar médicos, corrigir assinatura"></textarea>
+      <div class="g3"><div><label class="f">Data da ciência</label><input type="date" id="eCi" value="${hoje()}"></div><div><label class="f">Dias de prazo</label><input type="number" id="eDias" value="${S.exigenciaDias}" min="1" max="365"></div>
+        <div><label class="f">ou prazo final / data marcada</label><input type="date" id="ePrazo"></div></div>
       <div class="acts"><button class="btn" id="eVolta">Voltar</button><button class="btn primary" id="eOk">Registrar</button></div>`, () => {
       $("#eTxt").focus();
       $("#eVolta").onclick = () => abrirCaso(id);
-      $("#eOk").onclick = async () => { await acao(() => api("POST", "/casos/" + id + "/exigencia", { texto: $("#eTxt").value, ciencia: $("#eCi").value, dias: Number($("#eDias").value) }), "Exigência registrada"); abrirCaso(id); };
+      $("#eOk").onclick = async () => { await acao(() => api("POST", "/casos/" + id + "/exigencia", { tipo: $("#eTipo").value, texto: $("#eTxt").value, ciencia: $("#eCi").value, dias: Number($("#eDias").value), prazo: $("#ePrazo").value }), "Registrado"); abrirCaso(id); };
     });
   }
-  function formCumprida(id) {
-    modal(`<h2>Exigência cumprida</h2><p class="muted">O caso volta para “Protocolado – em análise”.</p>
-      <div class="g2"><div><label class="f">Cumprida em</label><input type="date" id="kEm" value="${hoje()}"></div><div></div></div>
+  function formCumprida(id, item) {
+    const c = S.casos.find(x => x.id === id) || {}; const e = (c.exigencias || []).find(x => x.id === item) || {};
+    const resta = abertas(c).length - 1;
+    modal(`<h2>${e.tipo && e.tipo !== "Exigência" ? esc(e.tipo) + " realizada" : "Exigência cumprida"}</h2><p class="muted">${esc(e.texto || "")}</p>
+      <p class="muted">${resta > 0 ? `O caso continua com ${resta} item(ns) em aberto.` : "Era o último item em aberto: o caso volta para “Protocolado – em análise”."}</p>
+      <div class="g2"><div><label class="f">Data</label><input type="date" id="kEm" value="${hoje()}"></div><div></div></div>
       <label class="f">Observação (o que foi juntado)</label><textarea id="kObs"></textarea>
       <div class="acts"><button class="btn" id="kVolta">Voltar</button><button class="btn primary" id="kOk">Confirmar</button></div>`, () => {
       $("#kVolta").onclick = () => abrirCaso(id);
-      $("#kOk").onclick = async () => { await acao(() => api("POST", "/casos/" + id + "/exigencia/cumprida", { em: $("#kEm").value, obs: $("#kObs").value }), "Exigência cumprida"); abrirCaso(id); };
+      $("#kOk").onclick = async () => { await acao(() => api("POST", "/casos/" + id + "/exigencia/cumprida", { item, em: $("#kEm").value, obs: $("#kObs").value }), "Registrado"); abrirCaso(id); };
     });
   }
 

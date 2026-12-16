@@ -117,3 +117,46 @@ def test_quem_faz_o_que(env, admin, cb):
     e = cb.get("/administrativo/api/estado").json()
     assert e["config"]["requerimentos"] == [env["b"]] and not e["config"]["padrao"]
     assert cb.post("/administrativo/api/casos", json={"cliente": "Y"}).status_code == 200
+
+
+def test_importar_planilhas_da_helena(env, admin):
+    (h, la), lana, helena = _helena_lana(env)
+    exig = [
+        {"protocolo": "4119847425020", "cliente": "Cristiano Teste", "cpf": "111.444.777-35", "texto": "CTPS, juntar médicos", "prazo": "2026-12-17"},
+        {"protocolo": "4119847425020", "cliente": "Cristiano Teste", "cpf": "111.444.777-35", "texto": "PERICIA MÉDICA", "prazo": "2026-12-18"},
+        {"protocolo": "4119847425020", "cliente": "Cristiano Teste", "cpf": "111.444.777-35", "texto": "AVALIAÇÃO SOCIAL", "prazo": "2027-02-19"},
+        {"protocolo": "887", "cliente": "Karla Exemplo", "texto": "PPPs", "prazo": "2026-12-17"},
+        {"protocolo": "887", "cliente": "Luiz Outro", "texto": "PERÍCIA MÉDICA", "prazo": "2026-12-31"},
+    ]
+    r = helena.post("/administrativo/api/importar", json={"tipo": "exigencias", "linhas": exig, "resp": h})
+    assert r.status_code == 200, r.text
+    assert r.json() == {"criados": 3, "atualizados": 2, "pulados": 0}
+    # a mesma planilha de novo: nada duplica
+    assert helena.post("/administrativo/api/importar", json={"tipo": "exigencias", "linhas": exig, "resp": h}).json()["pulados"] == 5
+    e = helena.get("/administrativo/api/estado").json()
+    cris = next(c for c in e["casos"] if c["cliente"] == "Cristiano Teste")
+    assert [x["tipo"] for x in cris["exigencias"]] == ["Exigência", "Perícia médica", "Avaliação social"]
+    assert cris["status"] == "Com exigência" and cris["prazo"] == "2026-12-17" and cris["resp"] == h
+    # cumpre a primeira: continua com exigência, prazo passa para a perícia
+    it = cris["exigencias"][0]["id"]
+    r = helena.post(f"/administrativo/api/casos/{cris['id']}/exigencia/cumprida", json={"item": it, "obs": "Juntado"})
+    assert r.json()["status"] == "Com exigência" and r.json()["prazo"] == "2026-12-18"
+    # prorrogação: muda o prazo de um item pelo PATCH
+    per = r.json()["exigencias"][1]["id"]
+    r = helena.patch(f"/administrativo/api/casos/{cris['id']}", json={"itens": [{"id": per, "prazo": "2027-01-10"}]})
+    assert r.json()["prazo"] == "2027-01-10"
+    # cumpridas (histórico), iniciais e reaberturas
+    r = helena.post("/administrativo/api/importar", json={"tipo": "cumpridas", "linhas": [{"protocolo": "924", "cliente": "Nelson", "texto": "AVALIAÇÃO SOCIAL", "em": "2026-09-21"}]})
+    assert r.json()["criados"] == 1
+    r = lana.post("/administrativo/api/importar", json={"tipo": "iniciais", "resp": la, "linhas": [
+        {"cliente": "Denilson Teste", "servico": "Auxílio-acidente", "aguardar": "2099-01-01"},
+        {"cliente": "Jorge Teste", "servico": "", "faltantes": "CNIS"}]})
+    assert r.json()["criados"] == 2
+    r = lana.post("/administrativo/api/importar", json={"tipo": "reaberturas", "resp": None, "linhas": [{"cliente": "Antonio Teste", "servico": "APS tempo LC", "faltantes": "PPP"}]})
+    assert r.json()["criados"] == 1
+    e = lana.get("/administrativo/api/estado").json()
+    por = {c["cliente"]: c for c in e["casos"]}
+    assert por["Denilson Teste"]["status"] == "Aguardando data" and por["Jorge Teste"]["status"] == "Faltam documentos"
+    assert por["Antonio Teste"]["servico"] == "Reabertura – APS tempo LC" and por["Antonio Teste"]["resp"] is None
+    assert e["cumpridas"][0]["objeto"] == "AVALIAÇÃO SOCIAL"
+    assert admin.post("/administrativo/api/importar", json={"tipo": "outra", "linhas": []}).status_code == 400

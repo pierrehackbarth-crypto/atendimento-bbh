@@ -17,7 +17,7 @@ Dados em data/painel/ (dentro da pasta que já entra na cópia de segurança di�
   backup/ ........... cópia do dia, feita antes da primeira alteração do dia (guarda 60)
 """
 import email as email_lib, html, imaplib, json, os, re, secrets, shutil, threading, time, unicodedata
-from datetime import datetime, timedelta, timezone
+from datetime import date, datetime, timedelta, timezone
 from email.header import decode_header, make_header
 from email.utils import parsedate_to_datetime
 from zoneinfo import ZoneInfo
@@ -305,8 +305,10 @@ def _aplicar_no_caso(caso, u, d, origem, quando=None):
         caso["prazo"] = (base + timedelta(days=EXIGENCIA_DIAS)).isoformat()
     caso["novidade"] = True
     if novo == "Com exigência" and antes != novo:
-        caso.setdefault("exigencias", []).append({"texto": (d.get("despacho") or "Exigência do INSS")[:4000],
-                                                  "ciencia": "", "prazo": caso.get("prazo", ""), "u": None, "em": _agora(), "email": True})
+        from .administrativo_api import nova_exig, recalc
+        base_dia = (date.fromisoformat(caso["prazo"]) - timedelta(days=EXIGENCIA_DIAS)).isoformat() if caso.get("prazo") else ""
+        nova_exig(caso, (d.get("despacho") or "Exigência do INSS")[:4000], caso.get("prazo", ""), base_dia, None, None, email=True)
+        recalc(caso)
     caso["recado"] = {"txt": f"INSS: {d.get('status') or 'status alterado'}" + (f" – {d['despacho'][:400]}" if d.get("despacho") else ""),
                       "u": None, "em": _agora(), "inss": True}
     _hist(caso, u, "inss", status=d.get("status"), de=antes, para_status=caso.get("status"), origem=origem)

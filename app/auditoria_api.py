@@ -137,8 +137,9 @@ def _painel():
                "adm_config": "Alterou quem faz requerimentos e exigências (Processo Administrativo)",
                "exigencia": f"Registrou exigência do INSS (prazo {r.get('prazo', '')})", "exigencia_cumprida": "Marcou exigência como cumprida",
                "tram_vincular": "Ligou o requerimento a um processo do Tramitação", "tram_criar": "Criou o processo administrativo no Tramitação",
-               "tram_prazo": "Lançou o prazo da exigência no Tramitação"}.get(a, a)
-        m = "administrativo" if r.get("origem") == "administrativo" or a in ("adm_config", "exigencia", "exigencia_cumprida", "tram_vincular", "tram_criar", "tram_prazo") else "painel"
+               "tram_prazo": "Lançou o prazo da exigência no Tramitação",
+               "adm_importar": f"Importou planilha do Administrativo ({r.get('tipo', '')}): {r.get('n', 0)} nova(s), {r.get('atualizados', 0)} atualizada(s)"}.get(a, a)
+        m = "administrativo" if r.get("origem") == "administrativo" or a in ("adm_config", "adm_importar", "exigencia", "exigencia_cumprida", "tram_vincular", "tram_criar", "tram_prazo") else "painel"
         out.append({"t": r.get("t", ""), "u": r.get("u"), "m": m, "a": a, "txt": txt, "ref": r.get("cliente") or ""})
     return out
 
