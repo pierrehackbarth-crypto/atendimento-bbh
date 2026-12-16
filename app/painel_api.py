@@ -56,8 +56,8 @@ PROXIMA = {
     ("prestacao", None): "encerrado",
 }
 CIDADES_PADRAO = {  # passado pelo Dr Pierre em 16/12/2026; a gestora/o administrador ajusta na aba Configurar
-    "Blumenau": ["Otavio", "Bianca", "Lana", "Helena", "Ariane", "Miguel", "Suyanne", "Jhuly", "Pierre"],
-    "Indaial": ["Paula", "Talita"],
+    "Blumenau": ["Otavio", "Bianca", "Lana", "Helena", "Ariane", "Miguel", "Suyanne", "Jhuly", "Pierre", "Kamilla", "Kamila"],
+    "Indaial": ["Paula", "Talita", "Thalita"],
     "Timbó": ["Yasmin", "Bruna", "Priscila", "Jorge"],
     "Presidente Getúlio": ["Beatriz"],
     "Ituporanga": ["Maria Eduarda"],

@@ -42,6 +42,13 @@ function render() {
     <div id="n_perms">${permBoxes("n", CAT.defaults.advogado, false)}</div>
     <button class="btn pri">Cadastrar</button></form>
   </section>
+  <section class="card"><h2>Cadastrar vários de uma vez</h2>
+    <p class="muted">Cole a lista, uma pessoa por linha: <b>Nome - e-mail</b> ou <b>Nome - e-mail - senha</b>. Sem senha na linha, o sistema cria uma fácil de decorar, que aparece só agora: entregue a cada pessoa e peça que troque em "Minha senha", no painel do THANOS. Quem já tem cadastro é pulado. Depois ajuste equipe e permissões no cartão de cada um.</p>
+    <textarea id="lote_txt" rows="6" style="width:100%;font:inherit" placeholder="Maria da Silva - maria@exemplo.com"></textarea>
+    <div class="nf"><label>Papel de todos${roleSel("lote_role", "assistente")}</label></div>
+    <button class="btn pri" type="button" id="lote_ok">Cadastrar a lista</button>
+    <div id="lote_res"></div>
+  </section>
   <section class="card" id="tramCard"><h2>Tramitação Inteligente</h2>
     <p class="muted">A ficha consulta o Tramitação pelo servidor (só leitura: cliente por CPF, processos e análises). Conecte uma vez com o seu usuário do Tramitação; o servidor renova a conexão sozinho.</p>
     ${TRAM && TRAM.conectado
@@ -57,6 +64,20 @@ function render() {
         password: $("#n_pw").value, prazos_equipe: eqVal("n_eq"), perms: $("#n_role").value === "admin" ? null : readPerms($("#n_perms")) } });
       toast("Usuário cadastrado"); await load();
     } catch (err) { toast(err.message); } };
+  [...$("#lote_role").options].forEach(o => { if (o.value === "admin") o.remove(); });
+  $("#lote_ok").onclick = async () => {
+    try {
+      const r = await api("/api/admin/users/lote", { method: "POST", json: { texto: $("#lote_txt").value, role: $("#lote_role").value } });
+      const linhas = r.criados.map(x => `${x.nome}\t${x.email}\t${x.senha}`).join("\n");
+      await load();
+      $("#lote_res").innerHTML = `<p><b>${r.criados.length} cadastrado(s).</b> Anote ou copie as senhas provisórias agora: elas não aparecem de novo.</p>
+        ${r.criados.length ? `<table class="lote"><tr><th>Nome</th><th>E-mail (login)</th><th>Senha provisória</th></tr>${r.criados.map(x => `<tr><td>${esc(x.nome)}</td><td>${esc(x.email)}</td><td><code>${esc(x.senha)}</code></td></tr>`).join("")}</table>
+        <button class="btn" type="button" id="lote_copiar">Copiar a tabela</button>` : ""}
+        ${r.ignorados.length ? `<p class="muted">Pulados: ${r.ignorados.map(x => esc(x.linha) + " (" + esc(x.motivo) + ")").join("; ")}</p>` : ""}`;
+      $("#lote_res").scrollIntoView({ block: "nearest" });
+      const c = $("#lote_copiar"); if (c) c.onclick = () => navigator.clipboard.writeText("Nome\tE-mail\tSenha provisória\n" + linhas).then(() => toast("Copiado"), () => toast("Não consegui copiar; selecione a tabela"));
+    } catch (err) { toast(err.message); }
+  };
   const ts = $("#tramSair"); if (ts) ts.onclick = async () => { try { await api("/api/admin/tramitacao/desconectar", { method: "POST" }); toast("Tramitação desconectado"); await load(); } catch (err) { toast(err.message); } };
   document.querySelectorAll("[data-act]").forEach(b => b.onclick = () => act(b.dataset.act, b.dataset.id));
   document.querySelectorAll("select[data-role]").forEach(s => s.onchange = () => {

@@ -149,10 +149,32 @@ async function boot() {
       <div class="acts">${acts.join("") || `<span class="soon">Seu usuário ainda não tem acesso. Peça ao administrador.</span>`}</div></div></article>`;
   };
   $("#app").innerHTML = `<header class="top"><span class="logo gold">THANOS</span>
-    <div class="who">${U.role === "admin" ? `<a class="btn" href="/usuarios">Usuários</a>` : ""}<span>${esc(U.name)}</span><button class="btn" id="sair">Sair</button></div></header>
+    <div class="who">${U.role === "admin" ? `<a class="btn" href="/usuarios">Usuários</a>` : ""}<span>${esc(U.name)}</span><button class="btn" id="minhaSenha">Minha senha</button><button class="btn" id="sair">Sair</button></div></header>
   <main class="wrap"><p class="hello">Olá, ${esc(String(U.name || "").split(" ")[0])}.</p><p class="sub">Escolha um módulo. Cada joia é uma parte do sistema.</p>
   <div class="grid">${MODS.map(card).join("")}</div>
   <div class="foot" style="margin-top:40px"><small>© ${ANO} THANOS Sistemas Jurídicos · Buss &amp; Hackbarth Advogados</small></div></main>`;
+  $("#minhaSenha").onclick = () => {
+    const ov = document.createElement("div");
+    ov.style.cssText = "position:fixed;inset:0;background:rgba(3,8,24,.75);display:flex;align-items:center;justify-content:center;z-index:50;padding:16px";
+    ov.innerHTML = `<form class="mod on" style="max-width:420px;width:100%;display:block;padding:22px">
+      <h2 style="margin-top:0">Trocar minha senha</h2>
+      <label style="display:block;margin:8px 0 4px">Senha atual</label><input id="ms_atual" type="password" autocomplete="current-password" required style="width:100%;padding:8px">
+      <label style="display:block;margin:10px 0 4px">Nova senha (10 ou mais, com letras e números)</label><input id="ms_nova" type="password" autocomplete="new-password" required minlength="10" style="width:100%;padding:8px">
+      <label style="display:block;margin:10px 0 4px">Repita a nova senha</label><input id="ms_nova2" type="password" autocomplete="new-password" required style="width:100%;padding:8px">
+      <p id="ms_msg" style="min-height:1.2em;color:#ff96a4"></p>
+      <div style="display:flex;gap:8px;justify-content:flex-end"><button type="button" class="btn" id="ms_cancelar">Cancelar</button><button class="btn">Trocar</button></div></form>`;
+    document.body.appendChild(ov);
+    $("#ms_atual").focus();
+    $("#ms_cancelar").onclick = () => ov.remove();
+    ov.querySelector("form").onsubmit = async e => {
+      e.preventDefault();
+      if ($("#ms_nova").value !== $("#ms_nova2").value) { $("#ms_msg").textContent = "As duas senhas novas não são iguais."; return; }
+      const r = await fetch("/api/minha-senha", { method: "POST", credentials: "same-origin", headers: { "Content-Type": "application/json", "X-CSRF-Token": CSRF },
+        body: JSON.stringify({ atual: $("#ms_atual").value, nova: $("#ms_nova").value }) }).catch(() => null);
+      if (r && r.ok) { ov.querySelector("form").innerHTML = `<h2 style="margin-top:0">Senha trocada</h2><p>Use a nova senha na próxima entrada.</p><div style="text-align:right"><button type="button" class="btn" id="ms_ok">Ok</button></div>`; $("#ms_ok").onclick = () => ov.remove(); }
+      else { const j = r ? await r.json().catch(() => ({})) : {}; $("#ms_msg").textContent = j.detail || "Não consegui trocar a senha."; }
+    };
+  };
   $("#sair").onclick = async () => {
     await fetch("/api/logout", { method: "POST", credentials: "same-origin", headers: { "X-CSRF-Token": CSRF } }).catch(() => {});
     showLogin.last = ""; showLogin();

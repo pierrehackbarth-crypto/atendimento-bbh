@@ -147,3 +147,24 @@ def test_auditoria_mostra_painel(admin, env):
     admin.post("/painel/api/casos", json={"cliente": "Maria"})
     itens = admin.get("/api/admin/auditoria?modulo=painel").json()["itens"]
     assert itens and itens[0]["txt"] == "Deu o Start em um caso" and itens[0]["ref"] == "Maria"
+
+
+def test_cadastro_em_lote(admin, env, cb):
+    txt = "YASMIN LARISSA PACHECO - yasmin.teste@gmail.com\nThalita Diandra da Silva - thalita.teste@gmail.com\n\nsem email aqui\nAdvogado B - b@x.com\nKamilla Teste - kamilla.t@gmail.com - Bola-azul-27\nFraca - fraca@gmail.com - 123\n"
+    assert cb.post("/api/admin/users/lote", json={"texto": txt}).status_code == 403
+    r = admin.post("/api/admin/users/lote", json={"texto": txt, "role": "assistente"})
+    assert r.status_code == 200, r.text
+    j = r.json()
+    assert [x["nome"] for x in j["criados"]] == ["Yasmin Larissa Pacheco", "Thalita Diandra da Silva", "Kamilla Teste"]
+    assert j["criados"][2]["senha"] == "Bola-azul-27" and j["criados"][0]["senha"].count("-") == 2
+    assert {x["motivo"] for x in j["ignorados"]} == {"sem e-mail", "já cadastrado", "A senha precisa ter pelo menos 10 caracteres"}
+    from app.protecao import problema_senha
+    assert all(problema_senha(x["senha"], x["email"]) is None for x in j["criados"])
+    # entra com a senha provisória, troca, e já cai na cidade certa do Meu Painel (Thalita = Talita, Indaial)
+    from app.main import app
+    c = login(TestClient(app), "thalita.teste@gmail.com", j["criados"][1]["senha"])
+    assert c.post("/api/minha-senha", json={"atual": j["criados"][1]["senha"], "nova": "nova-senha-123"}).status_code == 200
+    assert c.get("/painel/api/estado").json()["eu"]["cidades"] == ["Indaial"]
+    k = login(TestClient(app), "kamilla.t@gmail.com", "Bola-azul-27")
+    assert k.get("/painel/api/estado").json()["eu"]["cidades"] == ["Blumenau"]
+    assert admin.post("/api/admin/users/lote", json={"texto": txt, "role": "admin"}).status_code == 400
