@@ -304,9 +304,15 @@ def _aplicar_no_caso(caso, u, d, origem, quando=None):
             pass
         caso["prazo"] = (base + timedelta(days=EXIGENCIA_DIAS)).isoformat()
     caso["novidade"] = True
+    if novo == "Com exigência" and antes != novo:
+        caso.setdefault("exigencias", []).append({"texto": (d.get("despacho") or "Exigência do INSS")[:4000],
+                                                  "ciencia": "", "prazo": caso.get("prazo", ""), "u": None, "em": _agora(), "email": True})
     caso["recado"] = {"txt": f"INSS: {d.get('status') or 'status alterado'}" + (f" – {d['despacho'][:400]}" if d.get("despacho") else ""),
                       "u": None, "em": _agora(), "inss": True}
     _hist(caso, u, "inss", status=d.get("status"), de=antes, para_status=caso.get("status"), origem=origem)
+    if novo == "Com exigência" and antes != novo:  # exigência vai para quem cuida das exigências (Processo Administrativo)
+        from .administrativo_api import passar_exigencia
+        passar_exigencia(loja(), caso, u)
 
 
 # ---------------------------------------------------------------- caixa de e-mail vinculada (IMAP)

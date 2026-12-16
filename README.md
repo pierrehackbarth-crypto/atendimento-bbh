@@ -253,3 +253,15 @@ Painel de cada pessoa com os casos que estão com ela, o recado de quem passou e
 - **Configurar** (gestão/administrador): cidades e pessoas, e quem é da gestão. Na primeira vez, a lista do escritório é ligada aos usuários pelo primeiro nome.
 - Permissões: "Abrir o Meu Painel" (aberta para todos) e "Gestão do fluxo" (fechada; a gestão também é definida em Configurar).
 - **Dados** em `data/painel/` (entra na cópia diária de `data/`): `painel.json`, `email.json`, `atividade.jsonl` (aparece na Auditoria) e `backup/`. Código: `app/painel_api.py`, `app/static/painel/`; testes: `tests/test_painel.py`.
+
+## Módulo LARANJA – Processo Administrativo (`/administrativo/`)
+
+O trabalho do Administrativo (INSS) numa tela só, sobre os **mesmos casos do Meu Painel** (nada duplicado; dados em `data/painel/painel.json`).
+
+- **Requerimentos iniciais** (Lana): A fazer → Faltam documentos → Aguardando data → Pronto para protocolo → Protocolado (exige o número do protocolo; a data do protocolo vira a DER). Quem faz requerimentos abre um requerimento direto aqui, sem esperar o Start.
+- **Exigências e prazos** (Helena): exigência registrada à mão (texto + dia da ciência, prazo 30 dias corridos) ou vinda do e-mail do INSS. O caso **passa sozinho** para a primeira pessoa de "exigências", com recado. "Exigência cumprida" volta para "em análise". Tabela por prazo (vencido, vencendo em 5 dias).
+- **Em análise**, **Resultados** (deferido/indeferido seguem no Meu Painel) e **E-mails do INSS sem caso**.
+- **Quem faz o quê** (gestão): pessoas de requerimentos e de exigências; na primeira vez, ligadas pelo primeiro nome (Lana, Helena).
+- **Tramitação Inteligente** (conector já ligado em Usuários › Conectar Tramitação): achar o cliente pelo CPF, ver e ligar o processo administrativo dele, **criar o processo administrativo** do requerimento (número = protocolo, DER, espécie, unidade), trazer de volta a situação e os últimos e-mails do cliente e lançar o **prazo da exigência** como atividade (30 dias corridos, sem suspensão no recesso). Só chamadas fixas, montadas no servidor.
+- Permissões: "Abrir o Processo Administrativo" (aberta) e "Gravar no Tramitação" (fechada; o administrador libera para a Lana e a Helena). Consultar o Tramitação usa a permissão "Tramitação Inteligente".
+- Código: `app/administrativo_api.py`, `app/static/administrativo/`; testes: `tests/test_administrativo.py`.

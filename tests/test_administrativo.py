@@ -1,0 +1,119 @@
+"""Processo Administrativo (joia laranja): requerimentos, exigências com prazo, passagem para a Helena e Tramitação."""
+import pytest
+from fastapi.testclient import TestClient
+from tests.conftest import login
+from tests.test_prazos import admin, _set  # noqa: F401  (fixture)
+from tests.test_painel import EMAIL_INSS
+
+
+@pytest.fixture()
+def tram(monkeypatch):
+    """Tramitação simulado: guarda as chamadas e responde como o conector MCP."""
+    from app import tramitacao
+    chamadas = []
+
+    def chamar(tool, args):
+        chamadas.append((tool, args))
+        if tool == "customer_analytics":
+            assert args["filters"][0]["value"][0] == "12345678909"
+            return {"rows": [{"id": 77, "name": "MARIA TESTE", "cpf_cnpj": "123.456.789-09"}]}
+        if tool == "lawsuits" and args["command"] == "list":
+            assert args["kind"] == "administrativo" and args["customer_id"] == 77
+            return {"items": [{"id": 5, "number": "999", "title": "Outro", "kind": "administrativo"}]}
+        if tool == "lawsuits" and args["command"] == "create":
+            return {"id": 9, "number": args["number"], "title": args["title"], "der": args.get("der"), "url": "https://x/processos/9"}
+        if tool == "lawsuits" and args["command"] == "get":
+            return {"id": args["id"], "number": "4992724343984", "status": "ativo", "latest_update_at": "2026-12-16T10:00:00-03:00", "url": "https://x/processos/9"}
+        if tool == "inbound_emails":
+            return {"items": [{"subject": "gov.br: aviso", "created_at": "2026-12-15T10:00:00-03:00", "source": "email", "from": {"address": "a@gov.br"}}]}
+        if tool == "activities":
+            assert args["activity_type"] == "Deadline" and args["deadline_counting"] == "dias_corridos" and args["deadline_suspended_in_recess"] is False
+            return {"id": 321}
+        raise AssertionError(tool)
+    monkeypatch.setattr(tramitacao, "chamar", chamar)
+    monkeypatch.setattr(tramitacao, "estado", lambda: {"conectado": True})
+    return chamadas
+
+
+def _helena_lana(env):
+    from app.db import SessionLocal
+    from app import models
+    from app.security import hash_password
+    s = SessionLocal()
+    h = models.User(email="helena@x.com", name="Helena Souza", password_hash=hash_password("senha-segura-9"), role="assistente")
+    la = models.User(email="lana@x.com", name="Lana", password_hash=hash_password("senha-segura-9"), role="assistente")
+    s.add_all([h, la]); s.commit()
+    ids = (h.id, la.id); s.close()
+    from app.main import app
+    return ids, login(TestClient(app), "lana@x.com", "senha-segura-9"), login(TestClient(app), "helena@x.com", "senha-segura-9")
+
+
+def test_pagina_permissao_e_padrao(env, cb):
+    from app.main import app
+    assert TestClient(app).get("/administrativo/", follow_redirects=False).status_code == 303
+    assert cb.get("/administrativo/").status_code == 200
+    assert "Processo Administrativo" in cb.get("/static/thanos/thanos.js").text
+    (h, la), lana, helena = _helena_lana(env)
+    e = lana.get("/administrativo/api/estado").json()
+    assert e["config"]["requerimentos"] == [la] and e["config"]["exigencias"] == [h] and e["config"]["padrao"]
+    assert e["eu"]["gravarTramitacao"] is False  # fechado por padrão
+    # quem não faz requerimento nem exigência (e não é gestor) não abre requerimento aqui
+    assert cb.post("/administrativo/api/casos", json={"cliente": "X"}).status_code == 403
+    _set(env, "b@x.com", perms={"administrativo": False})
+    assert cb.get("/administrativo/api/estado").status_code == 403
+
+
+def test_requerimento_exigencia_e_tramitacao(env, admin, tram):
+    (h, la), lana, helena = _helena_lana(env)
+    cid = lana.post("/administrativo/api/casos", json={"cliente": "Maria Teste", "cpf": "123.456.789-09", "servico": "BPC/LOAS"}).json()["id"]
+    e = lana.get("/administrativo/api/estado").json()
+    assert e["casos"][0]["resp"] == la and e["casos"][0]["status"] == "A fazer"
+    # o mesmo caso aparece no Meu Painel da Lana
+    assert any(c["id"] == cid for c in lana.get("/painel/api/estado").json()["casos"])
+    # protocolar exige número
+    assert lana.patch(f"/administrativo/api/casos/{cid}", json={"status": "Protocolado – em análise"}).status_code == 400
+    r = lana.patch(f"/administrativo/api/casos/{cid}", json={"protocolo": "4992724343984", "status": "Protocolado – em análise"})
+    assert r.status_code == 200 and r.json()["protocoloEm"]
+    # Tramitação: acha pelo CPF; criar exige a permissão própria
+    r = lana.post(f"/administrativo/api/casos/{cid}/tramitacao/buscar")
+    assert r.status_code == 200, r.text
+    assert r.json()["clientes"][0]["id"] == 77 and r.json()["caso"]["tram"]["cliente"]["id"] == 77
+    assert lana.post(f"/administrativo/api/casos/{cid}/tramitacao/criar").status_code == 403
+    _set(env, "lana@x.com", perms={"administrativo": True, "administrativo_tramitacao": True, "tramitacao": True, "painel": True})
+    r = lana.post(f"/administrativo/api/casos/{cid}/tramitacao/criar")
+    assert r.status_code == 200, r.text
+    cria = [a for t, a in tram if t == "lawsuits" and a["command"] == "create"][0]
+    assert cria["kind"] == "administrativo" and cria["number"] == "4992724343984" and cria["customer_id"] == 77 and cria["der"]
+    assert r.json()["tram"]["processo"]["id"] == 9
+    assert lana.post(f"/administrativo/api/casos/{cid}/tramitacao/criar").status_code == 400  # não cria duas vezes
+    r = lana.post(f"/administrativo/api/casos/{cid}/tramitacao/atualizar")
+    assert r.json()["tram"]["emails"][0]["assunto"] == "gov.br: aviso" and r.json()["tram"]["processo"]["status"] == "ativo"
+    # e-mail do INSS com exigência: prazo de 30 dias e o caso passa para a Helena
+    assert admin.post("/painel/api/inss/colar", json={"texto": EMAIL_INSS}).status_code == 200
+    caso = next(c for c in helena.get("/administrativo/api/estado").json()["casos"] if c["id"] == cid)
+    assert caso["status"] == "Com exigência" and caso["resp"] == h and caso["prazo"] and "biometria" in caso["exigencias"][-1]["texto"]
+    # Helena lança o prazo no Tramitação (precisa da permissão) e cumpre a exigência
+    assert helena.post(f"/administrativo/api/casos/{cid}/tramitacao/prazo").status_code == 403
+    _set(env, "helena@x.com", perms={"administrativo": True, "administrativo_tramitacao": True, "tramitacao": True, "painel": True})
+    r = helena.post(f"/administrativo/api/casos/{cid}/tramitacao/prazo")
+    assert r.status_code == 200, r.text
+    assert r.json()["exigencias"][-1]["tramAtividade"] == 321
+    assert [a for t, a in tram if t == "activities"][0]["lawsuit_id"] == 9
+    r = helena.post(f"/administrativo/api/casos/{cid}/exigencia/cumprida", json={"obs": "Biometria feita"})
+    assert r.status_code == 200 and r.json()["status"] == "Protocolado – em análise" and r.json()["prazo"] == ""
+    # exigência registrada à mão: prazo = ciência + 30
+    r = lana.post(f"/administrativo/api/casos/{cid}/exigencia", json={"texto": "Juntar PPP", "ciencia": "2026-12-01"})
+    assert r.status_code == 200 and r.json()["prazo"] == "2026-12-31" and r.json()["resp"] == h
+    # auditoria mostra as ações do módulo
+    aud = admin.get("/api/admin/auditoria").json()
+    itens = aud["itens"] if isinstance(aud, dict) else aud
+    assert any(i.get("m") == "administrativo" for i in itens)
+
+
+def test_quem_faz_o_que(env, admin, cb):
+    assert cb.put("/administrativo/api/config", json={"requerimentos": [env["b"]], "exigencias": []}).status_code == 403
+    r = admin.put("/administrativo/api/config", json={"requerimentos": [env["b"]], "exigencias": [env["a"]]})
+    assert r.status_code == 200
+    e = cb.get("/administrativo/api/estado").json()
+    assert e["config"]["requerimentos"] == [env["b"]] and not e["config"]["padrao"]
+    assert cb.post("/administrativo/api/casos", json={"cliente": "Y"}).status_code == 200

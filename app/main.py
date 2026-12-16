@@ -28,6 +28,7 @@ from .complemento_api import router as complemento_router
 from .auditoria_api import router as auditoria_router
 from .peticoes_api import router as peticoes_router
 from .painel_api import router as painel_router, laco_email
+from .administrativo_api import router as administrativo_router
 
 
 logging.basicConfig(level=logging.INFO, format="%(asctime)s %(levelname)s %(name)s %(message)s")
@@ -552,6 +553,7 @@ app.include_router(complemento_router)
 app.include_router(auditoria_router)
 app.include_router(peticoes_router)
 app.include_router(painel_router)
+app.include_router(administrativo_router)
 app.mount("/static", StaticFiles(directory=STATIC), name="static")
 
 
@@ -733,6 +735,37 @@ def painel_page(request: Request, db=Depends(get_db)):
 
 
 app.mount("/painel/web", StaticFiles(directory=PAINEL_DIR), name="painel_web")
+
+
+ADM_DIR = os.path.join(STATIC, "administrativo")
+
+
+@app.get("/administrativo")
+def administrativo_redirect():
+    from fastapi.responses import RedirectResponse
+    return RedirectResponse("/administrativo/", status_code=307)
+
+
+@app.get("/administrativo/")
+def administrativo_page(request: Request, db=Depends(get_db)):
+    """Módulo laranja (Processo Administrativo). Só depois do login no THANOS e com a permissão do módulo."""
+    from .security import optional_user
+    from .permissions import has
+    from fastapi.responses import RedirectResponse, HTMLResponse
+    u = optional_user(request, db)
+    if not u:
+        return RedirectResponse("/?next=/administrativo/", status_code=303)
+    if not has(u, "administrativo"):
+        return HTMLResponse(
+            '<!doctype html><meta charset="utf-8"><title>THANOS – Processo Administrativo</title>'
+            '<body style="font-family:system-ui,sans-serif;max-width:560px;margin:60px auto;padding:0 16px;line-height:1.5">'
+            '<h1 style="font-size:20px">Processo Administrativo</h1><p>Seu usuário ainda não tem acesso ao Processo Administrativo. '
+            'Peça ao administrador para liberar em Usuários, no THANOS.</p><p><a href="/">Voltar ao THANOS</a></p>',
+            status_code=403, headers={"Cache-Control": "no-store"})
+    return FileResponse(os.path.join(ADM_DIR, "index.html"), headers={"Cache-Control": "no-store"})
+
+
+app.mount("/administrativo/web", StaticFiles(directory=ADM_DIR), name="administrativo_web")
 
 
 @app.get("/usuarios")

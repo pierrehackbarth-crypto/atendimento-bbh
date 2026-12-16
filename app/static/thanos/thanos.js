@@ -13,7 +13,7 @@ const MODS = [
   { k: "vermelha", cor: "Vermelha", c: "#ff2442", c2: "#ff96a4", nome: "Atendimento",
     desc: "Ficha de atendimento do cliente, contrato, procuração e demais documentos do atendimento." },
   { k: "laranja", cor: "Laranja", c: "#ff8a1c", c2: "#ffc48d", nome: "Processo Administrativo",
-    desc: "Acompanhamento dos requerimentos e processos administrativos (INSS e outros órgãos)." },
+    desc: "Requerimentos iniciais do INSS (Lana), exigências e prazos administrativos (Helena), ligados ao Tramitação Inteligente." },
   { k: "verde", cor: "Verde", c: "#22d36a", c2: "#93efb7", nome: "Financeiro",
     desc: "RPV Bancos: pedidos de levantamento das RPVs no Banco do Brasil e na Caixa e a prévia mensal da Contabilidade. Complemento Positivo: prestação de contas e honorários por cliente e processo." },
   { k: "amarela", cor: "Amarela", c: "#ffd21a", c2: "#ffe98c", nome: "Controle de Prazos",
@@ -139,6 +139,7 @@ async function boot() {
       amarela: [P.prazos && `<a class="btn" href="/prazos/">Abrir os prazos</a>`],
       verde: [P.financeiro && `<a class="btn" href="/financeiro/">RPV Bancos</a>`, P.financeiro_complemento && `<a class="btn" href="/financeiro/complemento/">Complemento Positivo</a>`],
       azul: [P.peticoes && `<a class="btn" href="/peticoes/">Nova petição inicial</a>`],
+      laranja: [P.administrativo && `<a class="btn" href="/administrativo/">Abrir o Processo Administrativo</a>`],
       roxa: [P.painel && `<a class="btn" href="/painel/">Abrir o Meu Painel</a>`],
     };
     if (!ATIVOS[x.k]) return `<article class="mod off" style="--c:${x.c};--c2:${x.c2}">${gem(x.c)}<div>

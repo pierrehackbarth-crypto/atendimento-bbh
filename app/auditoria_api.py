@@ -21,7 +21,7 @@ router = APIRouter(prefix="/api/admin")
 FUSO = ZoneInfo("America/Sao_Paulo")
 EQUIPE = {1: "Beta", 2: "Alfa", None: "A definir"}
 MODULOS = {"prazos": "Controle de Prazos", "rpv": "Financeiro · RPV Bancos", "complemento": "Financeiro · Complemento Positivo",
-           "acesso": "Acesso e usuários", "atendimento": "Atendimento", "peticoes": "Petições Iniciais", "painel": "Meu Painel"}
+           "acesso": "Acesso e usuários", "atendimento": "Atendimento", "peticoes": "Petições Iniciais", "painel": "Meu Painel", "administrativo": "Processo Administrativo"}
 LIMITE = 20000  # linhas lidas do fim de cada arquivo
 
 
@@ -133,8 +133,13 @@ def _painel():
                "pedido_reabrir": "Reabriu pedido de documento", "inss_colado": f"Leu {r.get('n', 0)} e-mail(s) do INSS colado(s)",
                "inss_caixa": f"Leu {r.get('n', 0)} e-mail(s) do INSS na caixa vinculada", "inss_ligar": f"Ligou e-mail do INSS (protocolo {r.get('protocolo', '')}) a um caso",
                "email_vinculado": "Vinculou a caixa de e-mail do INSS", "email_desvinculado": "Desvinculou a caixa de e-mail do INSS",
-               "config": "Alterou cidades e gestores do Meu Painel", "importacao": f"Importou {r.get('n', 0)} casos da planilha de controle"}.get(a, a)
-        out.append({"t": r.get("t", ""), "u": r.get("u"), "m": "painel", "a": a, "txt": txt, "ref": r.get("cliente") or ""})
+               "config": "Alterou cidades e gestores do Meu Painel", "importacao": f"Importou {r.get('n', 0)} casos da planilha de controle",
+               "adm_config": "Alterou quem faz requerimentos e exigências (Processo Administrativo)",
+               "exigencia": f"Registrou exigência do INSS (prazo {r.get('prazo', '')})", "exigencia_cumprida": "Marcou exigência como cumprida",
+               "tram_vincular": "Ligou o requerimento a um processo do Tramitação", "tram_criar": "Criou o processo administrativo no Tramitação",
+               "tram_prazo": "Lançou o prazo da exigência no Tramitação"}.get(a, a)
+        m = "administrativo" if r.get("origem") == "administrativo" or a in ("adm_config", "exigencia", "exigencia_cumprida", "tram_vincular", "tram_criar", "tram_prazo") else "painel"
+        out.append({"t": r.get("t", ""), "u": r.get("u"), "m": m, "a": a, "txt": txt, "ref": r.get("cliente") or ""})
     return out
 
 
