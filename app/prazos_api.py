@@ -290,10 +290,11 @@ async def gravar_dia(d: str, request: Request, user=Depends(prazos_user)):
         log, novos = [], 0
         for iid, p2 in limpos.items():
             antes = dia["items"].get(iid)
-            base = {"t": agora, "u": user.id, "d": d, "id": iid, "p": (antes or {}).get("proc") or (p2 or {}).get("proc") or ""}
+            base = {"t": agora, "u": user.id, "d": d, "id": iid, "p": (antes or {}).get("proc") or (p2 or {}).get("proc") or "",
+                    "c": ((antes or {}).get("cliente") or (p2 or {}).get("cliente") or "")[:120]}
             if p2 is None:
                 if antes:
-                    log.append({"a": "exclusao", **base})
+                    log.append({"a": "exclusao", **base, "eq": antes.get("eq"), "ev": (antes.get("evento") or "")[:160]})
                 dia["items"][iid] = None
                 continue
             if not antes:
@@ -304,7 +305,9 @@ async def gravar_dia(d: str, request: Request, user=Depends(prazos_user)):
                 log.append({"a": "providencia", **base})
                 p2["respProv"] = user.id
             if "eq" in p2 and p2["eq"] != antes.get("eq") and p2.get("eqAuto") is not True:
-                log.append({"a": "equipe", **base})
+                log.append({"a": "equipe", **base, "de": antes.get("eq"), "para": p2["eq"]})
+            if "resp" in p2 and p2["resp"] != (antes.get("resp") or "") and not p2.get("respAuto"):
+                log.append({"a": "responsavel", **base, "de": antes.get("resp") or "", "para": p2["resp"]})
             if "st" in p2 and p2["st"] != (antes.get("st") or "pendente"):
                 if p2.get("baixa"):
                     log.append({"a": "baixa", **base, "u": antes.get("respProv"), "por": user.id})
@@ -393,7 +396,7 @@ def _produtividade(L: Loja, de: str | None, ate: str | None) -> dict:
         elif a == "importacao":
             o["importacoes"] += 1
             o["prazosImportados"] += int(r.get("n") or 0)
-        if a != "baixa":
+        if a not in ("baixa", "responsavel"):
             o["total"] += 1
             if r.get("t", "") > o["ultima"]:
                 o["ultima"] = r["t"]

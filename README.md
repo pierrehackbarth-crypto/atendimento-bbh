@@ -218,6 +218,16 @@ A página "RPV BANCOS" (pasta `E:\BRUNA\RPV_BANCOS`) agora é a primeira ferrame
 - A página é a mesma do claude.ai; só o `web/adaptador.js` muda (grava na API do THANOS em vez do banco do claude.ai). JSZip e pdf-lib são servidos pelo próprio servidor (sem CDN).
 - Código: `app/financeiro_api.py` (servidor) e `app/static/financeiro/` (tela). Testes: `tests/test_financeiro.py`.
 
+### Financeiro – Complemento Positivo
+
+A página "Prestação de contas" do claude.ai virou a segunda ferramenta do módulo verde, com o nome **Complemento Positivo**, em `/financeiro/complemento/`: prestações de contas e honorários por cliente e processo (não pagou, parcelado, acordo, pago), honorários mensais sobre a tutela, comprovantes (PDF ou imagem, até 20 MB), importação de planilha, relatório em PDF e Excel.
+
+- **Permissões** no grupo "Financeiro": "Abrir o Complemento Positivo" (ver, baixar, gerar relatórios) e "Lançar no Complemento Positivo" (criar, editar, importar, excluir, anexar). **Fechadas por padrão**, separadas das do RPV Bancos.
+- **Recibo de pagamento:** na prestação de contas salva, "Gerar recibo de pagamento" abre o recibo já preenchido (valor da parcela ou do saldo, processo, forma). Dá para baixar em Word (Bookman Old Style 12), imprimir e "Lançar no histórico do cliente": o recibo ganha número (0001/2026, 0002/2026…), fica no histórico da prestação e, se marcado, soma ao valor já pago. Só quem tiver a permissão "Gerar recibos de pagamento" (fechada por padrão) vê o botão.
+- **Trazer os dados da página antiga:** lá, "Exportar dados (JSON)"; aqui, "Importar dados (JSON)". Quem já existe (mesmo cliente e processo) é ignorado. Os comprovantes não vêm junto: anexe de novo.
+- **Dados** em `data/financeiro/complemento/` (entra na cópia diária de `data/`): `registros/<id>.json`, `anexos/`, `backup/` (cópia antes de cada alteração ou exclusão) e `atividade.jsonl`.
+- Código: `app/complemento_api.py` e `app/static/financeiro/complemento.html` + `web/complemento.js` (jsPDF e SheetJS servidos daqui mesmo). Testes: `tests/test_complemento.py`.
+
 ## 13. Petições Iniciais (joia azul)
 
 `/peticoes/` monta a petição inicial previdenciária a partir da ficha de atendimento e dos documentos da pasta do cliente. Primeira fase: benefícios por incapacidade (só auxílio-doença; auxílio-doença e/ou aposentadoria por incapacidade permanente, com auxílio-acidente subsidiário; auxílio-acidente).
@@ -226,3 +236,7 @@ A página "RPV BANCOS" (pasta `E:\BRUNA\RPV_BANCOS`) agora é a primeira ferrame
 - **Pasta do cliente lida no navegador** (`leitor.js`, pdf.js): decisão do INSS (NB, DER, perícia, motivo), CNIS (benefícios), laudos/exames/atestados (CIDs, data, médico, conclusão), CAT. Nada é enviado ao servidor. PDF escaneado e foto aparecem como "sem texto".
 - **Word** (`docx.js`) sai do papel timbrado `timbrado.docx` (cabeçalho e rodapé da inicial modelo), em Bookman Old Style 12; dado que falta sai entre colchetes e marcado em amarelo.
 - CID-10: `cid10.json` (DATASUS). Rascunhos ficam no servidor (`/api/peticoes/rascunhos`, coleção `peticoes`). Permissão "Abrir as Petições Iniciais" (aberta por padrão para advogado e assistente).
+
+## Auditoria (tela Usuários, só o administrador)
+
+Em `/usuarios#auditoria`: quem fez o quê, mais recentes primeiro, com filtro por módulo, pessoa, período e busca (processo, cliente). Atalhos para exclusões de prazos, trocas de equipe e de responsável, prazos cumpridos/reabertos, recibos, entradas no sistema e senhas erradas; a lista sai em CSV. Junta o que cada módulo já registra (`data/prazos/atividade.jsonl`, `data/financeiro/atividade.jsonl`, `data/financeiro/complemento/atividade.jsonl` e a tabela `audit_events`). A partir desta versão os Prazos anotam também de qual para qual equipe (ou responsável) o prazo foi trocado e o cliente. Código: `app/auditoria_api.py`; testes: `tests/test_auditoria.py`.
