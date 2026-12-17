@@ -6,12 +6,18 @@ Painel de cada pessoa com os casos que estão com ela e o fluxo do escritório:
 Cada passo tem um dono e um status; "Concluir e encaminhar" passa o caso adiante com um recado para a próxima pessoa.
 Quem não é gestor encaminha para a etapa seguinte e o caso cai na fila "A distribuir" (a gestora escolhe quem faz),
 a não ser que volte para uma etapa por onde já passou (reabertura, devolução): aí volta para quem cuidou dela.
+Workflow (17/12/2026, painel novo): cada pessoa tem FUNÇÕES (gestão, recepção, atende clientes, requerimentos INSS,
+petições iniciais, correção, protocolo judicial); cada etapa tem CHECKLIST e PRAZO (dias); alguns status levam o caso
+sozinho para a próxima etapa, na fila da gestão (PASSOS AUTOMÁTICOS: deferido → prestação de contas, indeferido →
+petição inicial, inicial concluída → correção, corrigida → protocolo, protocolado → encerrado).
+Agenda própria (segunda a sexta) por cidade e por pessoa, com a escala fixa dos doutores: app/painel_agenda.py.
 Pedidos de documento vão para a FILA DA CIDADE do cliente; qualquer pessoa da cidade assume.
 Os e-mails do INSS ("o status do seu requerimento foi alterado") são lidos (colados na tela ou buscados na caixa
 vinculada) e atualizam o caso pelo número do protocolo.
 
 Dados em data/painel/ (dentro da pasta que já entra na cópia de segurança diária):
-  painel.json ....... casos, pedidos de documento, e-mails do INSS sem caso e configuração (cidades e gestores)
+  painel.json ....... casos, pedidos de documento, agenda, e-mails do INSS sem caso e configuração
+                      (cidades, funções, checklists, prazos das etapas, cores, escala dos doutores)
   email.json ........ caixa de e-mail vinculada (senha de app CRIPTOGRAFADA com a chave do servidor)
   atividade.jsonl ... quem fez o quê (aparece na Auditoria)
   backup/ ........... cópia do dia, feita antes da primeira alteração do dia (guarda 60)
@@ -71,6 +77,41 @@ ESPECIES = ["Aposentadoria", "Aposentadoria especial", "Aposentadoria rural", "A
             "Pensão por morte", "Revisão", "Acréscimo de 25%", "Reabertura", "Salário-maternidade"]
 DATAS = ("prazo", "aguardar", "protocoloEm")
 EXIGENCIA_DIAS = 30
+
+# ---- workflow: funções, checklist e prazo de cada etapa (a gestão muda em Configurar)
+FUNCOES = ["gestao", "recepcao", "atendimento", "administrativo", "inicial", "correcao", "protocolo"]
+FUNCOES_NOME = {"gestao": "Gestão (distribui)", "recepcao": "Recepção", "atendimento": "Atende clientes", "administrativo": "Requerimentos INSS",
+                "inicial": "Petições iniciais", "correcao": "Correção de iniciais", "protocolo": "Protocolo judicial"}
+FUNCOES_PADRAO = {  # pelo primeiro nome, como no painel de demonstração aprovado em 17/12/2026
+    "Bruna": ["gestao", "inicial", "protocolo"], "Helena": ["administrativo"], "Lana": ["administrativo"], "Paula": ["inicial"],
+    "Yasmin": ["recepcao", "inicial", "protocolo"], "Otavio": ["correcao", "atendimento"], "Pierre": ["correcao", "atendimento"],
+    "Jorge": ["correcao", "atendimento"], "Bianca": ["recepcao"], "Thalita": ["recepcao"], "Talita": ["recepcao"],
+    "Maria Eduarda": ["recepcao", "inicial"], "Beatriz": ["recepcao"], "Priscila": ["inicial", "protocolo"],
+}
+CHECK_PADRAO = {
+    "administrativo": ["Documentos do cliente conferidos", "CNIS analisado", "Requerimento protocolado e número anotado no caso",
+                       "Exigências cumpridas (se houver)", "Decisão do INSS salva na pasta"],
+    "inicial": ["Procuração e declaração de hipossuficiência assinadas", "Documentos pessoais e comprovante de residência na pasta",
+                "Cópia do processo administrativo (PA)", "Laudos e provas anexados", "Valor da causa calculado", "Petição inicial salva na pasta"],
+    "correcao": ["Fatos e pedidos conferidos", "Valor da causa e competência (JEF ou vara) conferidos", "Documentos citados estão anexos", "Inicial aprovada"],
+    "protocolo": ["Anexos em PDF gerados e conferidos", "Protocolado no eproc", "Número do processo anotado no caso"],
+    "prestacao": ["Valores recebidos conferidos", "Honorários calculados", "Prestação de contas enviada ao cliente"],
+}
+SLA_PADRAO = {"distribuicao": 1, "administrativo": 10, "inicial": 5, "correcao": 3, "protocolo": 2, "prestacao": 10}
+ESCALA_PADRAO = [("Jorge", "Timbó", 1), ("Jorge", "Indaial", 3), ("Jorge", "Blumenau", 5), ("Pierre", "Blumenau", 4),
+                 ("Otavio", "Presidente Getúlio", 3), ("Otavio", "Ituporanga", 4)]
+ALMOCO_PADRAO = ["12:00", "13:30"]
+PALETA = ["#eab308", "#2563eb", "#db2777", "#16a34a", "#ea580c", "#0d9488", "#9333ea", "#64748b", "#0891b2", "#65a30d",
+          "#c026d3", "#a16207", "#4f46e5", "#047857"]
+# passos automáticos: este status leva o caso para esta etapa (na fila da gestão)
+AUTO = {("administrativo", "Concluído – deferido"): "prestacao", ("administrativo", "Acompanhar implantação"): "prestacao",
+        ("administrativo", "Concluído – indeferido"): "inicial", ("inicial", "Concluída"): "correcao",
+        ("correcao", "Pronto para protocolo"): "protocolo", ("protocolo", "Protocolado"): "encerrado", ("prestacao", "Concluída"): "encerrado"}
+AUTO_MSG = {"prestacao": "Deferido pelo INSS: distribuir a prestação de contas.", "inicial": "Indeferido pelo INSS: distribuir a petição inicial.",
+            "correcao": "Inicial concluída: distribuir a correção.", "protocolo": "Inicial corrigida: distribuir o protocolo.",
+            "encerrado": "Fluxo concluído."}
+COR_RX = re.compile(r"^#[0-9a-fA-F]{6}$")
+HORA_RX = re.compile(r"^([01]\d|2[0-3]):[0-5]\d$")
 
 
 def _agora():
@@ -132,15 +173,95 @@ def _config(L: Loja, db) -> dict:
     """Configuração (cidades e gestores). Na primeira vez, monta a partir da lista do escritório,
     ligando cada nome ao usuário do THANOS com o mesmo primeiro nome (o administrador confere em Configurar)."""
     c = L.estado.get("config")
-    if c:
-        return c
-    users = list(db.scalars(select(User).where(User.active == True)))  # noqa: E712
+    users = None
 
     def acha(nome):
+        nonlocal users
+        if users is None:
+            users = list(db.scalars(select(User).where(User.active == True)))  # noqa: E712
         n = _sem_acento(nome)
         return [u.id for u in users if _sem_acento(u.name) == n or _sem_acento(u.name).startswith(n + " ")]
-    return {"cidades": [{"nome": cid, "usuarios": sorted({i for n in nomes for i in acha(n)})} for cid, nomes in CIDADES_PADRAO.items()],
-            "gestores": sorted({i for n in GESTORES_PADRAO for i in acha(n)}), "padrao": True}
+    if not c:
+        c = {"cidades": [{"nome": cid, "usuarios": sorted({i for n in nomes for i in acha(n)})} for cid, nomes in CIDADES_PADRAO.items()],
+             "gestores": sorted({i for n in GESTORES_PADRAO for i in acha(n)}), "padrao": True}
+    if "funcoes" not in c:  # configuração anterior ao painel novo: completa com o padrão (salva quando a gestão clicar em Salvar)
+        c = dict(c)
+        fun = {}
+        for nome, fs in FUNCOES_PADRAO.items():
+            for uid in acha(nome):
+                fun[uid] = sorted(set(fun.get(uid, [])) | set(fs), key=FUNCOES.index)
+        for uid in c.get("gestores") or []:
+            fun[uid] = sorted(set(fun.get(uid, [])) | {"gestao"}, key=FUNCOES.index)
+        c["funcoes"] = fun
+        c["gestores"] = sorted(u for u, fs in fun.items() if "gestao" in fs)
+    if "checklists" not in c:
+        c = {**c, "checklists": {k: list(v) for k, v in CHECK_PADRAO.items()}}
+    if "sla" not in c:
+        c = {**c, "sla": dict(SLA_PADRAO)}
+    if "escala" not in c:
+        esc = []
+        for nome, cid, dia in ESCALA_PADRAO:
+            for uid in acha(nome)[:1]:
+                esc.append({"id": secrets.token_hex(6), "usuario": uid, "cidade": cid, "dia": dia, "inicio": "08:30", "fim": "17:30", "intervalo": 60})
+        c = {**c, "escala": esc}
+    if "almoco" not in c:
+        c = {**c, "almoco": list(ALMOCO_PADRAO)}
+    if "cores" not in c:
+        c = {**c, "cores": {}}
+    return c
+
+
+def funcoes_de(cfg: dict, uid) -> list:
+    return list((cfg.get("funcoes") or {}).get(uid) or [])
+
+
+def check_ok(cfg: dict, caso: dict) -> bool:
+    lista = (cfg.get("checklists") or {}).get(caso.get("etapa")) or []
+    feito = ((caso.get("check") or {}).get(caso.get("etapa")) or [])
+    return all(i < len(feito) and feito[i] for i in range(len(lista)))
+
+
+def mover(caso: dict, para: str, u, recado: str | None = None, acao: str = "auto"):
+    """Passa o caso para outra etapa, SEM responsável: cai na fila da gestão, que escolhe quem faz."""
+    de = caso.get("etapa")
+    caso["etapa"], caso["status"], caso["resp"] = para, ETAPAS[para][1][0], None
+    caso["desde"], caso["novidade"] = _agora(), False
+    if de == "administrativo":
+        caso["prazo"] = ""
+    txt = recado or AUTO_MSG.get(para, "")
+    caso["recado"] = {"txt": txt, "u": u.id if u else None, "em": _agora(), "de": de}
+    _hist(caso, u, acao, etapaDe=de, etapaPara=para, para=None, recado=txt)
+
+
+def passo_automatico(caso: dict, u) -> str | None:
+    """Se o status atual leva a outra etapa, move o caso (fila da gestão). Devolve o nome da etapa nova."""
+    prox = AUTO.get((caso.get("etapa"), caso.get("status")))
+    if not prox:
+        return None
+    mover(caso, prox, u)
+    return ETAPAS[prox][0]
+
+
+def desde(caso: dict) -> str:
+    """Quando o caso entrou na etapa atual (casos antigos não guardavam: vem do histórico)."""
+    if caso.get("desde"):
+        return caso["desde"]
+    for h in reversed(caso.get("hist") or []):
+        if h.get("etapaPara") == caso.get("etapa"):
+            return h.get("t") or ""
+    return caso.get("criado") or ""
+
+
+def cores(cfg: dict, pessoas: list) -> dict:
+    """Cor de cada pessoa na agenda: a escolhida em Configurar ou a primeira cor da paleta ainda livre."""
+    out = {k: v for k, v in (cfg.get("cores") or {}).items() if COR_RX.match(str(v))}
+    usadas = {v.lower() for v in out.values()}
+    for p in pessoas:
+        if p["id"] not in out:
+            cor = next((x for x in PALETA if x not in usadas), "#7c3aed")
+            out[p["id"]] = cor
+            usadas.add(cor)
+    return out
 
 
 # ---------------------------------------------------------------- permissões
@@ -296,6 +417,7 @@ def _aplicar_no_caso(caso, u, d, origem, quando=None):
     antes = caso.get("status")
     if caso.get("etapa") == "administrativo" and novo and novo != antes:
         caso["status"] = novo
+    movido = passo_automatico(caso, u) if caso.get("etapa") == "administrativo" and novo and novo != antes else None
     if novo == "Com exigência":
         base = datetime.now(FUSO).date()
         try:
@@ -314,7 +436,11 @@ def _aplicar_no_caso(caso, u, d, origem, quando=None):
     _hist(caso, u, "inss", status=d.get("status"), de=antes, para_status=caso.get("status"), origem=origem)
     if novo == "Com exigência" and antes != novo:  # exigência vai para quem cuida das exigências (Processo Administrativo)
         from .administrativo_api import passar_exigencia
+        from .painel_agenda import tarefa_exigencia
         passar_exigencia(loja(), caso, u)
+        tarefa_exigencia(loja(), caso, u, (d.get("despacho") or "")[:300])
+    if movido:  # deferido/indeferido: o recado do INSS fica, e o caso vai para a fila da gestão na etapa nova
+        caso["recado"]["txt"] = f"INSS: {d.get('status')} – " + AUTO_MSG.get(caso["etapa"], "")
 
 
 # ---------------------------------------------------------------- caixa de e-mail vinculada (IMAP)
@@ -476,12 +602,20 @@ def estado(user=Depends(painel_user), db=Depends(get_db)):
         cids = set(minhas_cidades(user, cfg))
         peds = [p for p in pedidos.values() if g or p["caso"] in ids or p["cidade"] in cids or p.get("criadoPor") == user.id]
         e = email_cfg() if user.role == "admin" or g else {}
+        from . import painel_agenda as A
+        casos = [{**c, "desde": desde(c)} for c in casos]
         return {
-            "eu": {**_publico(user), "gestor": g, "admin": user.role == "admin", "cidades": sorted(cids)},
+            "eu": {**_publico(user), "gestor": g, "admin": user.role == "admin", "cidades": sorted(cids),
+                   "funcoes": funcoes_de(cfg, user.id), "mods": A.modulos(user)},
             "etapas": [{"k": k, "nome": ETAPAS[k][0], "status": ETAPAS[k][1]} for k in ORDEM], "especies": ESPECIES,
             "proxima": [{"etapa": a, "status": b, "para": c} for (a, b), c in PROXIMA.items()],
-            "pessoas": pessoas, "config": {"cidades": cfg.get("cidades") or [], "gestores": cfg.get("gestores") or [], "padrao": bool(cfg.get("padrao"))},
+            "pessoas": pessoas,
+            "config": {"cidades": cfg.get("cidades") or [], "gestores": cfg.get("gestores") or [], "padrao": bool(cfg.get("padrao")),
+                       "funcoes": cfg.get("funcoes") or {}, "checklists": cfg.get("checklists") or {}, "sla": cfg.get("sla") or {},
+                       "escala": cfg.get("escala") or [], "almoco": cfg.get("almoco") or ALMOCO_PADRAO, "cores": cores(cfg, pessoas)},
             "casos": casos, "pedidos": peds,
+            "agenda": A.visiveis(L, user, cfg), "tiposAtendimento": A.TIPOS_AT, "backup": None,
+            "fichasNovas": A.fichas_novas(L, user, cfg, db), "prazosJud": A.prazos_judiciais(user, casos),
             "inssSemCaso": L.estado.get("inss_sem_caso") or [],
             "email": {"usuario": e.get("usuario", ""), "auto": bool(e.get("auto")), "minutos": e.get("minutos") or 20,
                       "ultimaBusca": e.get("ultimaBusca", ""), "ultimoErro": e.get("ultimoErro", ""), "vinculada": bool(e.get("senha"))} if (g or user.role == "admin") else None,
@@ -515,13 +649,17 @@ async def novo_caso(request: Request, user=Depends(painel_user), db=Depends(get_
                 **{k: d.get(k) if DIA_RX.match(str(d.get(k) or "")) else "" for k in ("aguardar", "protocoloEm")},
                 "etapa": etapa, "status": ETAPAS[etapa][1][0], "resp": resp, "criado": _agora(), "criadoPor": user.id,
                 "inss": {"protocolo": re.sub(r"\D", "", _texto(d.get("protocolo"), "protocolo"))} if d.get("protocolo") else {},
-                "prazo": d.get("prazo") if DIA_RX.match(str(d.get("prazo") or "")) else "", "hist": []}
+                "prazo": d.get("prazo") if DIA_RX.match(str(d.get("prazo") or "")) else "", "hist": [],
+                "desde": _agora(), "check": {}}
         rec = _texto(d.get("recado"), "obs")
         if rec:
             caso["recado"] = {"txt": rec, "u": user.id, "em": _agora()}
         caso["novidade"] = bool(resp and resp != user.id)
         _hist(caso, user, "start", etapaPara=etapa, para=resp, recado=rec)
         L.estado["casos"][cid] = caso
+        ag = d.get("agendaId")
+        if ag and ag in (L.estado.get("agenda") or {}):
+            L.estado["agenda"][ag]["caso"] = cid
         L.gravar()
         L.registrar(user, "start", caso=cid, cliente=cli)
         return caso
@@ -554,14 +692,23 @@ async def importar(request: Request, user=Depends(painel_user), db=Depends(get_d
             if chave(cli, esp) in abertos:
                 pulados += 1
                 continue
-            st = x.get("status") if x.get("status") in ETAPAS["administrativo"][1] else "A fazer"
+            et = x.get("etapa") if x.get("etapa") in ETAPAS else "administrativo"
+            st = x.get("status") if x.get("status") in ETAPAS[et][1] else ETAPAS[et][1][0]
+            quem = resp
+            if x.get("resp"):
+                try:
+                    quem = _usuario_valido(db, x.get("resp"))
+                except HTTPException:
+                    quem = resp
+            prot = re.sub(r"\D", "", _texto(x.get("protocolo"), "protocolo"))
             cid = secrets.token_hex(8)
-            caso = {"id": cid, "cliente": cli, "servico": esp, "cpf": "", "cidade": _texto(x.get("cidade"), "cidade"), "processo": "",
+            caso = {"id": cid, "cliente": cli, "servico": esp, "cpf": _texto(x.get("cpf"), "cpf"), "cidade": _texto(x.get("cidade"), "cidade"),
+                    "processo": _texto(x.get("processo"), "processo"),
                     "obs": _texto(x.get("obs"), "obs"), "faltantes": _texto(x.get("faltantes"), "faltantes"),
-                    **{k: x.get(k) if DIA_RX.match(str(x.get(k) or "")) else "" for k in ("aguardar", "protocoloEm")},
-                    "etapa": "administrativo", "status": st, "resp": resp, "criado": _agora(), "criadoPor": user.id,
-                    "inss": {}, "prazo": "", "hist": [], "novidade": bool(resp and resp != user.id)}
-            _hist(caso, user, "importado", etapaPara="administrativo", para=resp)
+                    **{k: x.get(k) if DIA_RX.match(str(x.get(k) or "")) else "" for k in DATAS},
+                    "etapa": et, "status": st, "resp": quem, "criado": _agora(), "criadoPor": user.id, "desde": _agora(), "check": {},
+                    "inss": {"protocolo": prot} if prot else {}, "hist": [], "novidade": bool(quem and quem != user.id)}
+            _hist(caso, user, "importado", etapaPara=et, para=quem)
             L.estado["casos"][cid] = caso
             abertos.add(chave(cli, esp))
             criados += 1
@@ -603,26 +750,39 @@ async def editar_caso(cid: str, request: Request, user=Depends(painel_user), db=
                 if p != caso.get(k, ""):
                     caso[k] = p
                     mud.append(k)
+        if isinstance(d.get("check"), list):
+            lista = (cfg.get("checklists") or {}).get(caso["etapa"]) or []
+            novo = [bool(x) for x in d["check"][:len(lista)]]
+            if novo != ((caso.get("check") or {}).get(caso["etapa"]) or []):
+                caso.setdefault("check", {})[caso["etapa"]] = novo
+                mud.append("checklist")
+        movido = None
         if "status" in d and d["status"] != caso.get("status"):
             if d["status"] not in ETAPAS[caso["etapa"]][1]:
                 raise HTTPException(400, "Status inválido para esta etapa")
+            prox = AUTO.get((caso["etapa"], d["status"]))
+            if prox and not check_ok(cfg, caso) and not (d.get("forcar") and g):
+                raise HTTPException(400, f"Checklist incompleto: para marcar \"{d['status']}\", complete o checklist de {ETAPAS[caso['etapa']][0]}.")
             _hist(caso, user, "status", de=caso.get("status"), para_status=d["status"], etapa=caso["etapa"])
             caso["status"] = d["status"]
             mud.append("status")
+            movido = passo_automatico(caso, user)
         if d.get("visto") and caso.get("resp") == user.id:
             caso["novidade"] = False
         if mud:
             caso["atualizado"] = _agora()
             L.registrar(user, "editar", caso=cid, cliente=caso.get("cliente"), campos=mud)
+        if movido:
+            L.registrar(user, "auto", caso=cid, cliente=caso.get("cliente"), para=caso["etapa"])
         L.gravar()
-        return caso
+        return {**caso, "autoMovido": movido} if movido else caso
 
 
 @router.post("/casos/{cid}/encaminhar")
 async def encaminhar(cid: str, request: Request, user=Depends(painel_user), db=Depends(get_db)):
     """Concluir e encaminhar: muda de etapa e/ou de pessoa, com recado para quem recebe.
-    A gestão escolhe a pessoa. Os demais: se a etapa já teve dono (devolução/reabertura), volta para ele;
-    senão o caso fica "a distribuir" na etapa nova, para a gestão escolher quem faz."""
+    A gestão escolhe a pessoa. Os demais encaminham para a próxima etapa e o caso cai na fila da gestão
+    (a Bruna escolhe quem faz). Mudar de etapa exige o checklist da etapa atual completo (a gestão pode forçar)."""
     d = await _corpo(request)
     L = loja()
     with L.trava:
@@ -634,12 +794,14 @@ async def encaminhar(cid: str, request: Request, user=Depends(painel_user), db=D
         etapa = d.get("etapa") or caso["etapa"]
         if etapa not in ETAPAS:
             raise HTTPException(400, "Etapa inválida")
+        if etapa != caso["etapa"] and caso["etapa"] != "distribuicao" and not check_ok(cfg, caso) and not (d.get("forcar") and g):
+            raise HTTPException(400, f"Checklist incompleto em {ETAPAS[caso['etapa']][0]}. Marque os itens antes de encaminhar.")
         if g:
             para = _usuario_valido(db, d.get("resp"))
         else:
-            para = _ultimo_resp(caso, etapa) if etapa != caso["etapa"] else None
             if etapa == caso["etapa"]:
                 raise HTTPException(400, "Escolha a próxima etapa")
+            para = None  # vai para a fila da gestão
         if etapa == "encerrado":
             para = None
         rec = _texto(d.get("recado"), "obs")
@@ -647,6 +809,7 @@ async def encaminhar(cid: str, request: Request, user=Depends(painel_user), db=D
         if etapa != de_etapa:
             caso["etapa"] = etapa
             caso["status"] = ETAPAS[etapa][1][0]
+            caso["desde"] = _agora()
             if etapa != "administrativo":
                 caso["prazo"] = "" if de_etapa == "administrativo" else caso.get("prazo", "")
         caso["resp"] = para
@@ -670,6 +833,9 @@ def excluir_caso(cid: str, user=Depends(painel_user), db=Depends(get_db)):
         del L.estado["casos"][cid]
         for pid in [k for k, p in L.estado["pedidos"].items() if p["caso"] == cid]:
             del L.estado["pedidos"][pid]
+        for a in (L.estado.get("agenda") or {}).values():
+            if a.get("caso") == cid:
+                a["caso"] = None
         L.gravar()
         L.registrar(user, "excluir", caso=cid, cliente=caso.get("cliente"))
         return {"ok": True}
@@ -846,10 +1012,103 @@ async def configurar(request: Request, user=Depends(painel_user), db=Depends(get
                 continue
             vistos.add(nome)
             cids.append({"nome": nome, "usuarios": sorted({str(x) for x in (c.get("usuarios") or []) if str(x) in validos})})
-        gest = sorted({str(x) for x in (d.get("gestores") or []) if str(x) in validos})
-        if user.role != "admin":
-            gest = sorted(set(gest) | {user.id} if user.id in (cfg.get("gestores") or []) else set(gest))
-        L.estado["config"] = {"cidades": cids, "gestores": gest}
+        fun = cfg.get("funcoes") or {}
+        if isinstance(d.get("funcoes"), dict):
+            fun = {}
+            for uid, fs in list(d["funcoes"].items())[:500]:
+                if str(uid) in validos and isinstance(fs, list):
+                    v = sorted({f for f in fs if f in FUNCOES}, key=FUNCOES.index)
+                    if v:
+                        fun[str(uid)] = v
+            gest = sorted(u for u, fs in fun.items() if "gestao" in fs)
+        else:
+            gest = sorted({str(x) for x in (d.get("gestores") or []) if str(x) in validos})
+        if user.role != "admin" and user.id in (cfg.get("gestores") or []) and user.id not in gest:
+            gest = sorted(set(gest) | {user.id})  # a gestora não tira a gestão de si mesma
+            fun[user.id] = sorted(set(fun.get(user.id, [])) | {"gestao"}, key=FUNCOES.index)
+        for uid in gest:  # quem é gestor tem a função gestão
+            if "gestao" not in fun.get(uid, []):
+                fun[uid] = sorted(set(fun.get(uid, [])) | {"gestao"}, key=FUNCOES.index)
+        chk = cfg.get("checklists") or {}
+        if isinstance(d.get("checklists"), dict):
+            chk = {k: [_texto(x, "faltantes")[:200] for x in (v or [])[:30] if _texto(x, "faltantes")]
+                   for k, v in d["checklists"].items() if k in ETAPAS and k not in ("distribuicao", "encerrado") and isinstance(v, list)}
+        sla = cfg.get("sla") or {}
+        if isinstance(d.get("sla"), dict):
+            sla = {k: v for k, v in d["sla"].items() if k in ETAPAS and isinstance(v, int) and not isinstance(v, bool) and 0 <= v <= 365}
+        cor = dict(cfg.get("cores") or {})
+        if isinstance(d.get("cores"), dict):
+            cor.update({str(k): v for k, v in d["cores"].items() if str(k) in validos and COR_RX.match(str(v))})
+        esc = cfg.get("escala") or []
+        if isinstance(d.get("escala"), list):
+            esc = []
+            for e in d["escala"][:100]:
+                if not isinstance(e, dict) or str(e.get("usuario")) not in validos or e.get("cidade") not in vistos:
+                    continue
+                dia = e.get("dia")
+                ini, fim = str(e.get("inicio") or "08:30"), str(e.get("fim") or "17:30")
+                iv = e.get("intervalo")
+                if dia not in (1, 2, 3, 4, 5) or isinstance(dia, bool) or not HORA_RX.match(ini) or not HORA_RX.match(fim) or fim <= ini:
+                    continue
+                esc.append({"id": secrets.token_hex(6), "usuario": str(e["usuario"]), "cidade": e["cidade"], "dia": dia, "inicio": ini, "fim": fim,
+                            "intervalo": iv if iv in (15, 20, 30, 45, 60, 90, 120) else 60})
+        alm = cfg.get("almoco") or ALMOCO_PADRAO
+        if isinstance(d.get("almoco"), list) and len(d["almoco"]) == 2 and all(HORA_RX.match(str(x)) for x in d["almoco"]):
+            alm = [str(x) for x in d["almoco"]]
+        L.estado["config"] = {"cidades": cids, "gestores": gest, "funcoes": fun, "checklists": chk, "sla": sla,
+                              "cores": cor, "escala": esc, "almoco": alm}
         L.gravar()
         L.registrar(user, "config")
         return L.estado["config"]
+
+
+# ---- tela Usuários (só o administrador): cidade e funções de cada pessoa no Meu Painel, sem passar pela aba Configurar
+def _admin(user: User = Depends(current_user)) -> User:
+    if user.role != "admin":
+        raise HTTPException(403, "Somente o administrador")
+    return user
+
+
+@router.get("/pessoas")
+def pessoas_config(user=Depends(_admin), db=Depends(get_db)):
+    L = loja()
+    with L.trava:
+        cfg = _config(L, db)
+    por = {}
+    for c in cfg.get("cidades") or []:
+        for uid in c.get("usuarios") or []:
+            por.setdefault(uid, {"cidades": [], "funcoes": []})["cidades"].append(c["nome"])
+    for uid, fs in (cfg.get("funcoes") or {}).items():
+        por.setdefault(uid, {"cidades": [], "funcoes": []})["funcoes"] = list(fs)
+    return {"funcoes": [[k, FUNCOES_NOME[k]] for k in FUNCOES], "cidades": [c["nome"] for c in cfg.get("cidades") or []], "por": por}
+
+
+@router.patch("/pessoas/{uid}")
+async def pessoa_config(uid: str, request: Request, user=Depends(_admin), db=Depends(get_db)):
+    d = await _corpo(request)
+    if not db.get(User, uid):
+        raise HTTPException(404, "Usuário não encontrado")
+    L = loja()
+    with L.trava:
+        cfg = {k: v for k, v in _config(L, db).items() if k != "padrao"}
+        if isinstance(d.get("cidades"), list):
+            quer = {str(x) for x in d["cidades"]}
+            novas = []
+            for c in cfg.get("cidades") or []:
+                us = set(c.get("usuarios") or [])
+                (us.add if c["nome"] in quer else us.discard)(uid)
+                novas.append({**c, "usuarios": sorted(us)})
+            cfg["cidades"] = novas
+        if isinstance(d.get("funcoes"), list):
+            fun = dict(cfg.get("funcoes") or {})
+            v = sorted({f for f in d["funcoes"] if f in FUNCOES}, key=FUNCOES.index)
+            if v:
+                fun[uid] = v
+            else:
+                fun.pop(uid, None)
+            cfg["funcoes"] = fun
+            cfg["gestores"] = sorted(u for u, fs in fun.items() if "gestao" in fs)
+        L.estado["config"] = cfg
+        L.gravar()
+        L.registrar(user, "config", alvo=uid)
+        return {"cidades": [c["nome"] for c in cfg["cidades"] if uid in c.get("usuarios", [])], "funcoes": (cfg.get("funcoes") or {}).get(uid, [])}

@@ -133,11 +133,15 @@ def _painel():
                "pedido_reabrir": "Reabriu pedido de documento", "inss_colado": f"Leu {r.get('n', 0)} e-mail(s) do INSS colado(s)",
                "inss_caixa": f"Leu {r.get('n', 0)} e-mail(s) do INSS na caixa vinculada", "inss_ligar": f"Ligou e-mail do INSS (protocolo {r.get('protocolo', '')}) a um caso",
                "email_vinculado": "Vinculou a caixa de e-mail do INSS", "email_desvinculado": "Desvinculou a caixa de e-mail do INSS",
-               "config": "Alterou cidades e gestores do Meu Painel", "importacao": f"Importou {r.get('n', 0)} casos da planilha de controle",
+               "config": "Alterou a configuração do Meu Painel (funções, etapas, agenda, cidades)", "importacao": f"Importou {r.get('n', 0)} casos da planilha de controle",
                "adm_config": "Alterou quem faz requerimentos e exigências (Processo Administrativo)",
                "exigencia": f"Registrou exigência do INSS (prazo {r.get('prazo', '')})", "exigencia_cumprida": "Marcou exigência como cumprida",
                "tram_vincular": "Ligou o requerimento a um processo do Tramitação", "tram_criar": "Criou o processo administrativo no Tramitação",
                "tram_prazo": "Lançou o prazo da exigência no Tramitação",
+               "auto": f"Passo automático: o caso foi para {nome(r.get('para'))}", "ficha": "Enviou ficha do atendimento para a gestão",
+               "agenda_nova": f"Agendou {('tarefa' if r.get('tipo') == 'tarefa' else 'atendimento')} em {r.get('cidade', '')} ({r.get('data', '')})",
+               "agenda_status": f"Marcou compromisso de {r.get('data', '')} como {r.get('status', '')}",
+               "agenda_excluir": f"Excluiu compromisso de {r.get('data', '')}", "complemento": "Lançou a prestação no Complemento Positivo",
                "adm_importar": f"Importou planilha do Administrativo ({r.get('tipo', '')}): {r.get('n', 0)} nova(s), {r.get('atualizados', 0)} atualizada(s)"}.get(a, a)
         m = "administrativo" if r.get("origem") == "administrativo" or a in ("adm_config", "adm_importar", "exigencia", "exigencia_cumprida", "tram_vincular", "tram_criar", "tram_prazo") else "painel"
         out.append({"t": r.get("t", ""), "u": r.get("u"), "m": m, "a": a, "txt": txt, "ref": r.get("cliente") or ""})

@@ -185,7 +185,13 @@ python -m app.cli list-users
 
 ## 10. Usuários e permissões
 
-Só o administrador cadastra pessoas e define o que cada uma acessa, na tela **Usuários** (`/usuarios`, link no topo do sistema e na lateral da ficha).
+Só o administrador cadastra pessoas e define o que cada uma acessa, na tela **Usuários** (`/usuarios`, link no topo do sistema e na lateral da ficha). A tela tem abas:
+
+- **Pessoas:** lista com busca e filtros (situação, papel, cidade), cidade e funções no Meu Painel e bolinhas das joias que cada um abre. **Editar** abre a pessoa: dados, cidade e funções do Meu Painel (mesmo dado da aba Configurar do painel; API `GET/PATCH /painel/api/pessoas`), permissões agrupadas por joia (com "Liberar tudo/Tirar tudo"), senha e bloqueio.
+- **Cadastrar:** uma pessoa (já com a cidade) ou várias de uma vez (senhas fáceis geradas).
+- **Acessos por joia:** quadro pessoa × permissão de uma joia, para mudar várias pessoas de uma vez.
+- **Integrações:** Tramitação Inteligente e atalho para os e-mails do INSS (bbhinss) no Meu Painel.
+- **Auditoria** (abaixo).
 
 - **Cadastrar:** nome, e-mail (é o login), papel e senha inicial (mínimo de 10 caracteres).
 - **Papel:** `admin` pode tudo; `advogado` e `assistente` têm um padrão que pode ser ajustado pessoa a pessoa.
@@ -250,9 +256,11 @@ Painel de cada pessoa com os casos que estão com ela, o recado de quem passou e
 - **Concluir e encaminhar** muda a etapa com um recado para quem recebe. A gestão escolhe a pessoa; quem não é gestão manda para a fila "a distribuir" (a gestão escolhe quem faz), salvo se a etapa já teve dono (reabertura/devolução): aí volta para ele.
 - **Pedido de documento** vai para a **fila da cidade** do cliente; qualquer pessoa da cidade assume e marca como atendido, com resposta para quem pediu.
 - **E-mails do INSS** ("o status do seu requerimento foi alterado"): colados na tela ou lidos da **caixa vinculada** (IMAP, só leitura, não marca como lida; no Gmail, senha de app com verificação em duas etapas; senha criptografada em `data/painel/email.json`). Atualizam o caso pelo protocolo; exigência abre prazo de 30 dias; sem caso, ficam em "E-mails sem caso" para ligar ou criar o caso. Busca automática opcional (thread junto com o worker).
-- **Configurar** (gestão/administrador): cidades e pessoas, e quem é da gestão. Na primeira vez, a lista do escritório é ligada aos usuários pelo primeiro nome.
+- **Configurar** (gestão/administrador): funções de cada pessoa (gestão, recepção, atende clientes, requerimentos INSS, petições iniciais, correção, protocolo), checklist e prazo de cada etapa, cores e escala fixa dos doutores na agenda, cidades. Na primeira vez, a lista do escritório é ligada aos usuários pelo primeiro nome. As pessoas vêm dos usuários do THANOS (cadastro na tela Usuários).
+- **Painel de 17/12** (substituiu o anterior, a partir do modelo aprovado pelo Dr. Pierre): abas Hoje, Agenda (por cidade, segunda a sexta, conflito de horário, escala dos doutores, lembrete de WhatsApp), Minhas tarefas, Pedidos, e para a gestão Distribuir, Fluxo, Planilha e Quadro. Checklist por etapa: só avança com o checklist completo (a gestão pode forçar). Passo automático: indeferido → Petição inicial, deferido → Prestação de contas, na fila da gestão.
+- **Ligação entre as joias** (`app/painel_agenda.py`): fichas novas da joia vermelha (45 dias, sem caso) aparecem para virar caso; o caso abre o Processo Administrativo (laranja), a Petição inicial (azul, com `?ficha=` já carregada), a Ficha, os Prazos (amarela: prazos do processo do caso e os da própria pessoa aparecem no Hoje) e o Complemento Positivo (verde: "Lançar prestação de contas" cria a prestação e liga ao caso). Exigência do INSS vira tarefa na agenda de quem está com o caso. Backup no Google Agenda do modelo **não** foi implementado.
 - Permissões: "Abrir o Meu Painel" (aberta para todos) e "Gestão do fluxo" (fechada; a gestão também é definida em Configurar).
-- **Dados** em `data/painel/` (entra na cópia diária de `data/`): `painel.json`, `email.json`, `atividade.jsonl` (aparece na Auditoria) e `backup/`. Código: `app/painel_api.py`, `app/static/painel/`; testes: `tests/test_painel.py`.
+- **Dados** em `data/painel/` (entra na cópia diária de `data/`): `painel.json`, `email.json`, `atividade.jsonl` (aparece na Auditoria) e `backup/`. Código: `app/painel_api.py`, `app/painel_agenda.py`, `app/static/painel/`; testes: `tests/test_painel.py`, `tests/test_painel_workflow.py`.
 
 ## Módulo LARANJA – Processo Administrativo (`/administrativo/`)
 

@@ -87,19 +87,27 @@ def test_fluxo_completo(admin, env, cb):
     caso = next(c for c in cb.get("/painel/api/estado").json()["casos"] if c["id"] == cid)
     assert caso["inss"]["unidade"].startswith("SERVIÇO DE CENTRALIZAÇÃO") and caso["prazo"] and "biometria" in caso["inss"]["despacho"]
     assert "Atenciosamente" not in caso["inss"]["despacho"]
-    # indeferido → B (não gestor) encaminha para a inicial: cai em "a distribuir"
-    assert cb.patch(f"/painel/api/casos/{cid}", json={"status": "Concluído – indeferido"}).status_code == 200
-    r = cb.post(f"/painel/api/casos/{cid}/encaminhar", json={"etapa": "inicial", "recado": "Indeferido por renda"})
-    assert r.status_code == 200 and r.json()["resp"] is None and r.json()["prazo"] == ""
+    # a exigência virou tarefa na agenda de quem está com o caso
+    ag = cb.get("/painel/api/estado").json()["agenda"]
+    assert any(a["exig"] and a["caso"] == cid and a["usuario"] == env["b"] for a in ag)
+    # indeferido: sem o checklist completo não avança
+    r = cb.patch(f"/painel/api/casos/{cid}", json={"status": "Concluído – indeferido"})
+    assert r.status_code == 400 and r.json()["detail"].startswith("Checklist")
+    # checklist completo: passo automático para a Petição inicial, na fila da gestão
+    r = cb.patch(f"/painel/api/casos/{cid}", json={"check": [True] * 5, "status": "Concluído – indeferido"})
+    assert r.status_code == 200, r.text
+    j = r.json()
+    assert j["autoMovido"] == "Petição inicial" and j["etapa"] == "inicial" and j["resp"] is None and j["prazo"] == ""
     # B não tem mais o caso
     assert cb.patch(f"/painel/api/casos/{cid}", json={"obs": "x"}).status_code == 403
-    # gestora distribui para A; A devolve ao administrativo (reabertura): volta para B
-    assert admin.post(f"/painel/api/casos/{cid}/encaminhar", json={"etapa": "inicial", "resp": env["a"]}).json()["resp"] == env["a"]
-    assert admin.put("/painel/api/config", json={"cidades": [], "gestores": []}).status_code == 200
-    _set(env, "a@x.com", role="advogado", perms={"painel": True})
-    r = admin.post(f"/painel/api/casos/{cid}/encaminhar", json={"etapa": "administrativo", "recado": "Reabrir com laudo novo"})
-    assert r.status_code == 200, r.text
-    assert r.json()["resp"] == env["b"] and r.json()["recado"]["txt"] == "Reabrir com laudo novo"
+    # gestora distribui para B; B encaminha sem checklist: barrado; a gestão pode forçar
+    assert admin.post(f"/painel/api/casos/{cid}/encaminhar", json={"etapa": "inicial", "resp": env["b"]}).json()["resp"] == env["b"]
+    assert cb.post(f"/painel/api/casos/{cid}/encaminhar", json={"etapa": "correcao"}).status_code == 400
+    assert cb.patch(f"/painel/api/casos/{cid}", json={"check": [True] * 6}).status_code == 200
+    r = cb.post(f"/painel/api/casos/{cid}/encaminhar", json={"etapa": "correcao", "recado": "Inicial pronta", "resp": env["a"]})
+    assert r.status_code == 200 and r.json()["resp"] is None and r.json()["etapa"] == "correcao"  # não gestor: sempre para a fila da gestão
+    r = admin.post(f"/painel/api/casos/{cid}/encaminhar", json={"etapa": "protocolo", "resp": env["a"], "forcar": True})
+    assert r.status_code == 200 and r.json()["resp"] == env["a"] and r.json()["desde"]
 
 
 def test_email_sem_caso_e_ligar(admin, env):

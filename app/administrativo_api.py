@@ -264,6 +264,8 @@ async def editar(cid: str, request: Request, user=Depends(adm_user), db=Depends(
             if d["status"] == "Protocolado – em análise" and not caso.get("protocoloEm"):
                 caso["protocoloEm"] = date.today().isoformat()
             mud.append("status")
+            if P.passo_automatico(caso, user):  # deferido → prestação de contas; indeferido → petição inicial (fila da gestão)
+                L.registrar(user, "auto", caso=cid, cliente=caso.get("cliente"), para=caso["etapa"])
         if mud:
             caso["atualizado"] = P._agora()
             L.registrar(user, "editar", caso=cid, cliente=caso.get("cliente"), campos=mud, origem="administrativo")
@@ -298,6 +300,8 @@ async def exigencia(cid: str, request: Request, user=Depends(adm_user), db=Depen
         if L.estado.get("adm") is None:
             L.estado["adm"] = {k: v for k, v in cfga.items() if k != "padrao"}
         passar_exigencia(L, caso, user)
+        from .painel_agenda import tarefa_exigencia
+        tarefa_exigencia(L, caso, user, txt[:300], db)
         L.gravar()
         L.registrar(user, "exigencia", caso=cid, cliente=caso.get("cliente"), prazo=prazo)
         return caso

@@ -28,6 +28,7 @@ from .complemento_api import router as complemento_router
 from .auditoria_api import router as auditoria_router
 from .peticoes_api import router as peticoes_router
 from .painel_api import router as painel_router, laco_email
+from .painel_agenda import router as painel_agenda_router
 from .administrativo_api import router as administrativo_router
 
 
@@ -70,6 +71,12 @@ async def security_headers(request: Request, call_next):
             "frame-ancestors 'none'; form-action 'self'; base-uri 'none'")
     elif request.url.path.startswith("/financeiro"):
         # módulo financeiro (RPV Bancos): scripts servidos daqui mesmo (sem CDN), fontes do Google, PDFs do próprio servidor
+        resp.headers["Content-Security-Policy"] = (
+            "default-src 'self'; img-src 'self' data: blob:; style-src 'self' 'unsafe-inline' https://fonts.googleapis.com; "
+            "font-src 'self' data: https://fonts.gstatic.com; script-src 'self'; connect-src 'self'; "
+            "frame-ancestors 'none'; form-action 'self'; base-uri 'none'")
+    elif request.url.path.startswith("/painel"):
+        # módulo roxo (Meu Painel): scripts daqui mesmo, fonte Nunito do Google (céu noturno do THANOS)
         resp.headers["Content-Security-Policy"] = (
             "default-src 'self'; img-src 'self' data: blob:; style-src 'self' 'unsafe-inline' https://fonts.googleapis.com; "
             "font-src 'self' data: https://fonts.gstatic.com; script-src 'self'; connect-src 'self'; "
@@ -553,6 +560,7 @@ app.include_router(complemento_router)
 app.include_router(auditoria_router)
 app.include_router(peticoes_router)
 app.include_router(painel_router)
+app.include_router(painel_agenda_router)
 app.include_router(administrativo_router)
 app.mount("/static", StaticFiles(directory=STATIC), name="static")
 

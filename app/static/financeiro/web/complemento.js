@@ -100,6 +100,12 @@
     async reload() {
       const { registros } = await chamar("GET", "/registros");
       records = registros; carregado = true; render(); setStatus();
+      if (!this.linkFeito) {   // vindo do Meu Painel: ?id=registro abre a prestação; ?q=nome filtra a lista
+        this.linkFeito = true;
+        const u = new URLSearchParams(location.search), id = u.get("id"), q = u.get("q");
+        if (q) { filt.q = q; $("#q").value = q; render(); }
+        const r = id && records.find(x => x.id === id); if (r) openDlg(r);
+      }
     },
     async save(rec) {
       const { registro } = await chamar("PUT", "/registros/" + encodeURIComponent(rec.id), rec);
