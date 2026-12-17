@@ -6,34 +6,64 @@
 <title>Usuários – THANOS</title>
 <link rel="stylesheet" href="/static/styles.css">
 <style>
-.ulist{display:grid;gap:12px}
-.uhead{display:flex;flex-wrap:wrap;gap:8px;align-items:center;justify-content:space-between}
-.uhead h3{margin:0}
-.muted{color:#6b7280;font-size:.9em}
-.grp{margin:14px 0 2px;font-size:.95em}
-.perms{display:grid;grid-template-columns:repeat(auto-fill,minmax(230px,1fr));gap:6px 16px;margin:10px 0}
-.perms label{display:flex;gap:8px;align-items:flex-start;font-weight:normal}
-.perms input{margin-top:3px;width:auto}
-.perms small{display:block;color:#6b7280}
-.tag{display:inline-block;padding:1px 8px;border-radius:10px;background:#e5e7eb;font-size:.8em;margin-left:6px}
-.tag.off{background:#fee2e2;color:#991b1b}
+.muted{color:var(--muted);font-size:.9em}
+.tabs{display:flex;flex-wrap:wrap;gap:6px;border-bottom:1px solid var(--line);padding-bottom:8px}
+.tabs a{padding:8px 14px;border-radius:999px;text-decoration:none;color:var(--ink);font-weight:700;border:1px solid transparent}
+.tabs a:hover{border-color:var(--line)}.tabs a.on{background:var(--accent);color:#fff}
+.tabs .n{display:inline-block;min-width:20px;padding:0 6px;margin-left:4px;border-radius:999px;background:var(--soft);color:var(--muted);font-size:12px;text-align:center}
+.tabs a.on .n{background:rgba(255,255,255,.25);color:#fff}
+.bar{display:grid;grid-template-columns:2fr repeat(3,1fr);gap:8px;align-items:end}@media (max-width:760px){.bar{grid-template-columns:1fr 1fr}}
+.bar input[type=search]{border:1px solid var(--line);background:var(--soft);border-radius:6px;padding:7px 9px;width:100%}
+.resumo{display:flex;flex-wrap:wrap;gap:8px}
+.ptab td{vertical-align:middle}.ptab tr.off td{opacity:.55}.ptab tbody tr:hover{background:var(--soft)}
+.ptab .nm b{display:block}.ptab .nm span{color:var(--muted);font-size:12px}
+.joias{display:flex;gap:4px}.joias i{width:14px;height:14px;border-radius:50%;display:inline-block;opacity:.15;box-shadow:inset 0 0 0 1px rgba(0,0,0,.25)}.joias i.on{opacity:1}
+.j-vermelha{background:#dc2626}.j-azul{background:#2563eb}.j-amarela{background:#eab308}.j-laranja{background:#ea580c}.j-verde{background:#16a34a}.j-roxa{background:#7c3aed}
+.fun{display:flex;flex-wrap:wrap;gap:4px}.fun .chip{font-weight:600}
+.tag{display:inline-block;padding:1px 8px;border-radius:10px;background:var(--soft);font-size:.8em;margin-left:6px}.tag.off{background:var(--bad-bg);color:var(--bad)}
 .acts{display:flex;flex-wrap:wrap;gap:8px}
+dialog.ed{max-width:900px;padding:0}dialog.ed .card{border:0;border-radius:12px}
+.ed-h{display:flex;justify-content:space-between;align-items:flex-start;gap:8px}
+.nf{display:grid;grid-template-columns:repeat(auto-fit,minmax(200px,1fr));gap:8px}
+.sec{border:1px solid var(--line);border-radius:10px;padding:10px 12px;display:grid;gap:8px}
+.sec>h4{margin:0;font-size:13.5px;display:flex;align-items:center;gap:8px}
+.ck{display:flex;flex-wrap:wrap;gap:6px 14px}.ck label{display:flex;gap:6px;align-items:center;font-weight:normal}.ck input{width:auto}
+details.grp{border:1px solid var(--line);border-radius:10px;padding:0 12px}details.grp[open]{padding-bottom:10px}
+details.grp summary{cursor:pointer;padding:10px 0;font-weight:700;display:flex;align-items:center;gap:8px;list-style:none}
+details.grp summary::-webkit-details-marker{display:none}details.grp summary::before{content:"▸";color:var(--muted)}details.grp[open] summary::before{content:"▾"}
+details.grp summary .cont{margin-left:auto;font-weight:600;color:var(--muted);font-size:12px}
+.perms{display:grid;grid-template-columns:repeat(auto-fill,minmax(240px,1fr));gap:6px 16px;margin:4px 0}
+.perms label{display:flex;gap:8px;align-items:flex-start;font-weight:normal}.perms input{margin-top:3px;width:auto}.perms small{display:block;color:var(--muted)}
+.mini{font-size:12px;padding:3px 9px}
+.mtab{overflow:auto;max-height:70vh;border:1px solid var(--line);border-radius:8px}
+.mtab table th{position:sticky;top:0;background:var(--panel);text-transform:none;font-size:12px;vertical-align:bottom;min-width:90px}
+.mtab td.c,.mtab th.c{text-align:center}.mtab td input{width:auto}.mtab tr.mud td{background:var(--warn-bg)}
+.jsel{display:flex;flex-wrap:wrap;gap:6px}.jsel button{display:flex;align-items:center;gap:6px}.jsel button.on{border-color:var(--accent);background:var(--accent-soft)}
 .aud-f{display:grid;grid-template-columns:repeat(auto-fit,minmax(170px,1fr));gap:8px;align-items:end}
 .aud-q{display:flex;flex-wrap:wrap;gap:6px;margin:10px 0}
 .aud{width:100%;border-collapse:collapse;font-size:.9em}
-.aud th,.aud td{text-align:left;padding:7px 8px;border-bottom:1px solid #e5e7eb;vertical-align:top}
-.aud th{background:#f3f4f6;position:sticky;top:0}
-.aud td.w{white-space:nowrap}
-.aud-box{max-height:70vh;overflow:auto;border:1px solid #e5e7eb;border-radius:8px}
-.nf{display:grid;grid-template-columns:repeat(auto-fit,minmax(200px,1fr));gap:8px}
+.aud th,.aud td{text-align:left;padding:7px 8px;border-bottom:1px solid var(--line);vertical-align:top}
+.aud th{background:var(--soft);position:sticky;top:0}.aud td.w{white-space:nowrap}
+.aud-box{max-height:70vh;overflow:auto;border:1px solid var(--line);border-radius:8px}
+.int{display:grid;grid-template-columns:repeat(auto-fit,minmax(300px,1fr));gap:14px;align-items:start}.int .card{align-content:start}
 </style>
 </head>
 <body>
 <header class="top">
   <div class="brand"><b>Usuários e permissões</b><span>Buss &amp; Hackbarth Advogados</span></div>
-  <div id="who" class="who"><a class="btn" href="/usuarios">Usuários</a><a class="btn" href="/usuarios#auditoria">Auditoria</a><a class="btn" href="/ficha/">Fichas de atendimento</a><a class="btn" href="/prazos/">Prazos</a><a class="btn" href="/">THANOS</a></div>
+  <div id="who" class="who"><a class="btn" href="/painel/">Meu Painel</a><a class="btn" href="/ficha/">Fichas</a><a class="btn" href="/prazos/">Prazos</a><a class="btn" href="/">THANOS</a></div>
 </header>
-<main id="view" class="wrap" aria-live="polite"><p>Carregando…</p></main>
+<main class="wrap">
+  <nav class="tabs" id="tabs" aria-label="Seções">
+    <a href="#pessoas" data-t="pessoas">Pessoas <span class="n" id="nPessoas"></span></a>
+    <a href="#cadastrar" data-t="cadastrar">Cadastrar</a>
+    <a href="#acessos" data-t="acessos">Acessos por joia</a>
+    <a href="#integracoes" data-t="integracoes">Integrações</a>
+    <a href="#auditoria" data-t="auditoria">Auditoria</a>
+  </nav>
+  <div id="view" aria-live="polite" style="display:grid;gap:14px"><p>Carregando…</p></div>
+</main>
+<dialog id="ed" class="ed" aria-label="Editar usuário"></dialog>
 <div id="toast" class="toast" role="status" hidden></div>
 <script src="/static/usuarios.js"></script>
 </body>

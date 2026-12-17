@@ -219,3 +219,79 @@ def tram_desconectar(user: User = Depends(admin_user), db=Depends(get_db)):
 def _q(t):
     import urllib.parse
     return urllib.parse.quote(t[:300])
+
+
+# ---------------------------------------------------------------- cadastro em lote
+class Lote(BaseModel):
+    texto: str
+    role: str = "assistente"
+
+
+_MINUSC = {"da", "de", "do", "das", "dos", "e"}
+
+
+def _nome_bonito(n: str) -> str:
+    """"YASMIN LARISSA PACHECO" -> "Yasmin Larissa Pacheco"; nomes já escritos com maiúsculas e minúsculas ficam como estão."""
+    n = re.sub(r"\s+", " ", n).strip(" -–—;,:\t")
+    if n.isupper() or n.islower():
+        n = " ".join(p.lower() if i and p.lower() in _MINUSC else p.capitalize() for i, p in enumerate(n.split(" ")))
+    return n[:200]
+
+
+_PALAVRAS = ("sol", "lua", "mar", "rio", "flor", "casa", "bola", "gato", "pato", "vela", "mesa", "rosa", "uva", "pera", "cafe", "bolo",
+             "doce", "azul", "verde", "ouro", "neve", "ceu", "trem", "barco", "pipa", "sino", "folha", "pedra", "ponte", "praia")
+
+
+def _senha_provisoria() -> str:
+    """Fácil de decorar (duas palavras e dois números), com 10+ caracteres, letras e números."""
+    import secrets
+    while True:
+        a, b = secrets.SystemRandom().sample(_PALAVRAS, 2)
+        s = f"{a.capitalize()}-{b}-{secrets.randbelow(90) + 10}"
+        if len(s) >= 10 and len(set(s)) >= 5:
+            return s
+
+
+@router.post("/users/lote")
+def create_users_batch(body: Lote, user=Depends(admin_user), db=Depends(get_db)):
+    """Cadastra várias pessoas de uma vez: uma por linha, "Nome - e-mail" ou "Nome - e-mail - senha".
+    Cada uma recebe uma senha provisória, mostrada UMA vez ao administrador para entregar; depois a pessoa troca em "Minha senha"."""
+    if body.role not in ROLES or body.role == "admin":
+        raise HTTPException(400, "Papel inválido para cadastro em lote")
+    if len(body.texto) > 100_000:
+        raise HTTPException(413, "Lista grande demais")
+    criados, ignorados, vistos = [], [], set()
+    for linha in body.texto.splitlines():
+        if not linha.strip():
+            continue
+        m = re.search(r"[^\s<>;,()]+@[^\s<>;,()]+\.[^\s<>;,()]+", linha)
+        if not m:
+            ignorados.append({"linha": linha.strip()[:200], "motivo": "sem e-mail"})
+            continue
+        email = m.group(0).strip().lower().strip(".")
+        depois = linha[m.end():].strip(" -–;,\t>")
+        senha = ""
+        if depois and " " not in depois:  # "Nome - e-mail - senha": a senha escolhida vem depois do e-mail
+            senha, depois = depois, ""
+        nome = _nome_bonito((linha[:m.start()] + " " + depois).replace("<", " ").replace(">", " "))
+        if not EMAIL_RX.match(email) or not nome:
+            ignorados.append({"linha": linha.strip()[:200], "motivo": "nome ou e-mail inválido"})
+            continue
+        if email in vistos or db.scalar(select(User).where(User.email == email)):
+            ignorados.append({"linha": linha.strip()[:200], "motivo": "já cadastrado"})
+            continue
+        if senha:
+            from .protecao import problema_senha
+            prob = problema_senha(senha, email)
+            if prob:
+                ignorados.append({"linha": f"{nome} - {email}", "motivo": prob})
+                continue
+        vistos.add(email)
+        senha = senha or _senha_provisoria()
+        u = User(email=email, name=nome, role=body.role, password_hash=hash_password(senha))
+        db.add(u)
+        db.flush()
+        audit(db, "user_created", user_id=user.id, target=u.id, role=u.role)
+        criados.append({"id": u.id, "nome": nome, "email": email, "senha": senha})
+    db.commit()
+    return {"criados": criados, "ignorados": ignorados}

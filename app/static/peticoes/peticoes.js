@@ -383,6 +383,14 @@
     $("#salvar").onclick = () => salvar(false);
     $("#baixar").onclick = baixar;
     render();
+    /* vindo do Meu Painel: ?ficha=ID abre direto a ficha do cliente; ?busca=nome ou CPF já procura */
+    const u = new URLSearchParams(location.search), fid = u.get("ficha"), q = u.get("busca");
+    if (fid) {
+      try { if (!FICHAS.length) FICHAS = await store.fichas(); } catch (_) { /* sem acesso às fichas */ }
+      const fx = FICHAS.find(x => x.id === fid);
+      if (fx) { D = daFicha(fx); lidos = []; render(); toast("Ficha carregada do Meu Painel. Agora escolha a pasta do cliente."); return; }
+    }
+    if (q && $("#busca")) { $("#busca").value = q; $("#busca").dispatchEvent(new Event("input")); }
   }
   iniciar();
 })();

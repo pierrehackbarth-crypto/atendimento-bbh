@@ -38,16 +38,28 @@ PERMS = {
     "financeiro_complemento_recibo": ("Gerar recibos de pagamento", "Preencher e baixar o recibo de pagamento ao cliente e lançá-lo no histórico do cliente"),
     # módulo azul – Petições Iniciais
     "peticoes": ("Abrir as Petições Iniciais", "Montar petições iniciais a partir da ficha e dos documentos do cliente e baixar o Word"),
+    # módulo roxo – Meu Painel
+    "painel": ("Abrir o Meu Painel", "Ver os casos que estão com a pessoa, encaminhar para a próxima etapa e atender os pedidos de documento da cidade"),
+    "painel_gestor": ("Gestão do fluxo", "Dar o Start nos casos, distribuir para as pessoas, ver todos os casos e configurar cidades (a Bruna já é gestora pela aba Configurar)"),
+    # módulo laranja – Processo Administrativo
+    "administrativo": ("Abrir o Processo Administrativo", "Requerimentos iniciais do INSS, exigências e prazos administrativos (Lana e Helena)"),
+    "administrativo_tramitacao": ("Gravar no Tramitação", "Criar o processo administrativo do requerimento no Tramitação Inteligente e o prazo da exigência"),
 }
 
 # em que módulo do THANOS cada permissão aparece na tela de usuários
 GRUPO = {k: ("Controle de Prazos (joia amarela)" if k.startswith("prazos") else
             "Financeiro (joia verde)" if k.startswith("financeiro") else
-            "Petições Iniciais (joia azul)" if k.startswith("peticoes") else "Atendimento (joia vermelha)") for k in PERMS}
+            "Petições Iniciais (joia azul)" if k.startswith("peticoes") else
+            "Meu Painel (joia roxa)" if k.startswith("painel") else
+            "Processo Administrativo (joia laranja)" if k.startswith("administrativo") else "Atendimento (joia vermelha)") for k in PERMS}
 # padrão do sistema de prazos antigo: todos veem e exportam; o resto o administrador libera pessoa por pessoa
 _PRAZOS_PADRAO = {k: k in ("prazos", "prazos_exportar") for k in PERMS if k.startswith("prazos")}
 # financeiro: dados de honorários e contas do escritório; fechado por padrão, o administrador libera pessoa por pessoa
 _FIN_PADRAO = {k: False for k in PERMS if k.startswith("financeiro")}
+# meu painel: todos abrem o próprio painel; a gestão do fluxo é liberada pessoa por pessoa (ou pela aba Configurar)
+_FIN_PADRAO["painel_gestor"] = False
+# processo administrativo: todos abrem; gravar no Tramitação (sistema de fora) o administrador libera pessoa por pessoa
+_FIN_PADRAO["administrativo_tramitacao"] = False
 
 ROLE_DEFAULTS = {
     "advogado": {**{k: True for k in PERMS}, **_PRAZOS_PADRAO, **_FIN_PADRAO},

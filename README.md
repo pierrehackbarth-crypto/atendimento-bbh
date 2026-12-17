@@ -185,7 +185,13 @@ python -m app.cli list-users
 
 ## 10. Usuários e permissões
 
-Só o administrador cadastra pessoas e define o que cada uma acessa, na tela **Usuários** (`/usuarios`, link no topo do sistema e na lateral da ficha).
+Só o administrador cadastra pessoas e define o que cada uma acessa, na tela **Usuários** (`/usuarios`, link no topo do sistema e na lateral da ficha). A tela tem abas:
+
+- **Pessoas:** lista com busca e filtros (situação, papel, cidade), cidade e funções no Meu Painel e bolinhas das joias que cada um abre. **Editar** abre a pessoa: dados, cidade e funções do Meu Painel (mesmo dado da aba Configurar do painel; API `GET/PATCH /painel/api/pessoas`), permissões agrupadas por joia (com "Liberar tudo/Tirar tudo"), senha e bloqueio.
+- **Cadastrar:** uma pessoa (já com a cidade) ou várias de uma vez (senhas fáceis geradas).
+- **Acessos por joia:** quadro pessoa × permissão de uma joia, para mudar várias pessoas de uma vez.
+- **Integrações:** Tramitação Inteligente e atalho para os e-mails do INSS (bbhinss) no Meu Painel.
+- **Auditoria** (abaixo).
 
 - **Cadastrar:** nome, e-mail (é o login), papel e senha inicial (mínimo de 10 caracteres).
 - **Papel:** `admin` pode tudo; `advogado` e `assistente` têm um padrão que pode ser ajustado pessoa a pessoa.
@@ -240,3 +246,31 @@ A página "Prestação de contas" do claude.ai virou a segunda ferramenta do mó
 ## Auditoria (tela Usuários, só o administrador)
 
 Em `/usuarios#auditoria`: quem fez o quê, mais recentes primeiro, com filtro por módulo, pessoa, período e busca (processo, cliente). Atalhos para exclusões de prazos, trocas de equipe e de responsável, prazos cumpridos/reabertos, recibos, entradas no sistema e senhas erradas; a lista sai em CSV. Junta o que cada módulo já registra (`data/prazos/atividade.jsonl`, `data/financeiro/atividade.jsonl`, `data/financeiro/complemento/atividade.jsonl` e a tabela `audit_events`). A partir desta versão os Prazos anotam também de qual para qual equipe (ou responsável) o prazo foi trocado e o cliente. Código: `app/auditoria_api.py`; testes: `tests/test_auditoria.py`.
+
+## Módulo ROXO – Meu Painel (`/painel/`)
+
+Painel de cada pessoa com os casos que estão com ela, o recado de quem passou e o fluxo do escritório:
+
+**Start** (gestão: Bruna) → **Administrativo/INSS** (Helena, Lana: Pendente, Protocolado – em análise, Com exigência, Concluído – deferido/indeferido) → deferido: **Prestação de contas**; indeferido: **Petição inicial** → **Correção** → **Protocolo judicial** → Encerrado.
+
+- **Concluir e encaminhar** muda a etapa com um recado para quem recebe. A gestão escolhe a pessoa; quem não é gestão manda para a fila "a distribuir" (a gestão escolhe quem faz), salvo se a etapa já teve dono (reabertura/devolução): aí volta para ele.
+- **Pedido de documento** vai para a **fila da cidade** do cliente; qualquer pessoa da cidade assume e marca como atendido, com resposta para quem pediu.
+- **E-mails do INSS** ("o status do seu requerimento foi alterado"): colados na tela ou lidos da **caixa vinculada** (IMAP, só leitura, não marca como lida; no Gmail, senha de app com verificação em duas etapas; senha criptografada em `data/painel/email.json`). Atualizam o caso pelo protocolo; exigência abre prazo de 30 dias; sem caso, ficam em "E-mails sem caso" para ligar ou criar o caso. Busca automática opcional (thread junto com o worker).
+- **Configurar** (gestão/administrador): funções de cada pessoa (gestão, recepção, atende clientes, requerimentos INSS, petições iniciais, correção, protocolo), checklist e prazo de cada etapa, cores e escala fixa dos doutores na agenda, cidades. Na primeira vez, a lista do escritório é ligada aos usuários pelo primeiro nome. As pessoas vêm dos usuários do THANOS (cadastro na tela Usuários).
+- **Painel de 17/12** (substituiu o anterior, a partir do modelo aprovado pelo Dr. Pierre): abas Hoje, Agenda (por cidade, segunda a sexta, conflito de horário, escala dos doutores, lembrete de WhatsApp), Minhas tarefas, Pedidos, e para a gestão Distribuir, Fluxo, Planilha e Quadro. Checklist por etapa: só avança com o checklist completo (a gestão pode forçar). Passo automático: indeferido → Petição inicial, deferido → Prestação de contas, na fila da gestão.
+- **Ligação entre as joias** (`app/painel_agenda.py`): fichas novas da joia vermelha (45 dias, sem caso) aparecem para virar caso; o caso abre o Processo Administrativo (laranja), a Petição inicial (azul, com `?ficha=` já carregada), a Ficha, os Prazos (amarela: prazos do processo do caso e os da própria pessoa aparecem no Hoje) e o Complemento Positivo (verde: "Lançar prestação de contas" cria a prestação e liga ao caso). Exigência do INSS vira tarefa na agenda de quem está com o caso. Backup no Google Agenda do modelo **não** foi implementado.
+- Permissões: "Abrir o Meu Painel" (aberta para todos) e "Gestão do fluxo" (fechada; a gestão também é definida em Configurar).
+- **Dados** em `data/painel/` (entra na cópia diária de `data/`): `painel.json`, `email.json`, `atividade.jsonl` (aparece na Auditoria) e `backup/`. Código: `app/painel_api.py`, `app/painel_agenda.py`, `app/static/painel/`; testes: `tests/test_painel.py`, `tests/test_painel_workflow.py`.
+
+## Módulo LARANJA – Processo Administrativo (`/administrativo/`)
+
+O trabalho do Administrativo (INSS) numa tela só, sobre os **mesmos casos do Meu Painel** (nada duplicado; dados em `data/painel/painel.json`).
+
+- **Requerimentos iniciais** (Lana): A fazer → Faltam documentos → Aguardando data → Pronto para protocolo → Protocolado (exige o número do protocolo; a data do protocolo vira a DER). Quem faz requerimentos abre um requerimento direto aqui, sem esperar o Start.
+- **Exigências e prazos** (Helena): cada caso pode ter vários itens em aberto no mesmo protocolo (exigência de documentos, **perícia médica**, **avaliação social**), cada um com o seu prazo final ou data marcada; o prazo do caso é o mais próximo. Item registrado à mão (sem prazo final: 30 dias corridos da ciência), vindo do e-mail do INSS ou da planilha. O caso **passa sozinho** para a primeira pessoa de "exigências". "Cumprida/Realizada" por item; sem item aberto, volta para "em análise". Prazo de cada item editável (prorrogação). Tabela por item, com filtros (vencidos, próximos 7 dias, por tipo) e **Baixar planilha (Excel)** no formato da planilha da Helena.
+- **Importar planilhas de controle** (lidas no navegador; só os casos vão ao servidor): CONTROLE DE EXIGÊNCIAS (aba EXIGÊNCIAS → itens em aberto; aba CUMPRIDOS → aba "Exigências cumpridas") e PLANILHA 2026 (abas iniciais e reaberturas → requerimentos; aba exigencias repete a lista e é pulada). Reconhece a aba pelas colunas e não duplica (exigência por protocolo + primeiro nome ou CPF, e texto + prazo; requerimento por nome + espécie).
+- **Em análise**, **Resultados** (deferido/indeferido seguem no Meu Painel) e **E-mails do INSS sem caso**.
+- **Quem faz o quê** (gestão): pessoas de requerimentos e de exigências; na primeira vez, ligadas pelo primeiro nome (Lana, Helena).
+- **Tramitação Inteligente** (conector já ligado em Usuários › Conectar Tramitação): achar o cliente pelo CPF, ver e ligar o processo administrativo dele, **criar o processo administrativo** do requerimento (número = protocolo, DER, espécie, unidade), trazer de volta a situação e os últimos e-mails do cliente e lançar o **prazo da exigência** como atividade (30 dias corridos, sem suspensão no recesso). Só chamadas fixas, montadas no servidor.
+- Permissões: "Abrir o Processo Administrativo" (aberta) e "Gravar no Tramitação" (fechada; o administrador libera para a Lana e a Helena). Consultar o Tramitação usa a permissão "Tramitação Inteligente".
+- Código: `app/administrativo_api.py`, `app/static/administrativo/`; testes: `tests/test_administrativo.py`.

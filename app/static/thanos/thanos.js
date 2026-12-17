@@ -6,13 +6,14 @@ const ANO = new Date().getFullYear();
 
 /* Módulos na ordem das joias. Prontos: vermelho (Atendimento) e amarelo (Controle de Prazos). */
 const MODS = [
-  { k: "roxa", cor: "Roxa", c: "#a24dff", c2: "#d1a8ff" },
+  { k: "roxa", cor: "Roxa", c: "#a24dff", c2: "#d1a8ff", nome: "Meu Painel",
+    desc: "Os casos que estão com você, o recado de quem passou, os pedidos de documento da sua cidade e o fluxo do escritório: Administrativo (INSS), petição inicial, correção e protocolo." },
   { k: "azul", cor: "Azul", c: "#2e8cff", c2: "#94c8ff", nome: "Petições Iniciais",
     desc: "Petição inicial em Word a partir da ficha de atendimento e dos documentos da pasta do cliente. Começa pelos benefícios por incapacidade (auxílio-doença, aposentadoria por incapacidade permanente e auxílio-acidente)." },
   { k: "vermelha", cor: "Vermelha", c: "#ff2442", c2: "#ff96a4", nome: "Atendimento",
     desc: "Ficha de atendimento do cliente, contrato, procuração e demais documentos do atendimento." },
   { k: "laranja", cor: "Laranja", c: "#ff8a1c", c2: "#ffc48d", nome: "Processo Administrativo",
-    desc: "Acompanhamento dos requerimentos e processos administrativos (INSS e outros órgãos)." },
+    desc: "Requerimentos iniciais do INSS (Lana), exigências e prazos administrativos (Helena), ligados ao Tramitação Inteligente." },
   { k: "verde", cor: "Verde", c: "#22d36a", c2: "#93efb7", nome: "Financeiro",
     desc: "RPV Bancos: pedidos de levantamento das RPVs no Banco do Brasil e na Caixa e a prévia mensal da Contabilidade. Complemento Positivo: prestação de contas e honorários por cliente e processo." },
   { k: "amarela", cor: "Amarela", c: "#ffd21a", c2: "#ffe98c", nome: "Controle de Prazos",
@@ -138,6 +139,8 @@ async function boot() {
       amarela: [P.prazos && `<a class="btn" href="/prazos/">Abrir os prazos</a>`],
       verde: [P.financeiro && `<a class="btn" href="/financeiro/">RPV Bancos</a>`, P.financeiro_complemento && `<a class="btn" href="/financeiro/complemento/">Complemento Positivo</a>`],
       azul: [P.peticoes && `<a class="btn" href="/peticoes/">Nova petição inicial</a>`],
+      laranja: [P.administrativo && `<a class="btn" href="/administrativo/">Abrir o Processo Administrativo</a>`],
+      roxa: [P.painel && `<a class="btn" href="/painel/">Abrir o Meu Painel</a>`],
     };
     if (!ATIVOS[x.k]) return `<article class="mod off" style="--c:${x.c};--c2:${x.c2}">${gem(x.c)}<div>
       <span class="tag">Joia ${x.cor}</span><h2>${x.nome || "Módulo " + x.cor.toLowerCase()}</h2><p>${x.desc || "Reservado para um próximo módulo do THANOS."}</p><span class="soon">Em breve</span></div></article>`;
@@ -147,10 +150,32 @@ async function boot() {
       <div class="acts">${acts.join("") || `<span class="soon">Seu usuário ainda não tem acesso. Peça ao administrador.</span>`}</div></div></article>`;
   };
   $("#app").innerHTML = `<header class="top"><span class="logo gold">THANOS</span>
-    <div class="who">${U.role === "admin" ? `<a class="btn" href="/usuarios">Usuários</a>` : ""}<span>${esc(U.name)}</span><button class="btn" id="sair">Sair</button></div></header>
+    <div class="who">${U.role === "admin" ? `<a class="btn" href="/usuarios">Usuários</a>` : ""}<span>${esc(U.name)}</span><button class="btn" id="minhaSenha">Minha senha</button><button class="btn" id="sair">Sair</button></div></header>
   <main class="wrap"><p class="hello">Olá, ${esc(String(U.name || "").split(" ")[0])}.</p><p class="sub">Escolha um módulo. Cada joia é uma parte do sistema.</p>
   <div class="grid">${MODS.map(card).join("")}</div>
   <div class="foot" style="margin-top:40px"><small>© ${ANO} THANOS Sistemas Jurídicos · Buss &amp; Hackbarth Advogados</small></div></main>`;
+  $("#minhaSenha").onclick = () => {
+    const ov = document.createElement("div");
+    ov.style.cssText = "position:fixed;inset:0;background:rgba(3,8,24,.75);display:flex;align-items:center;justify-content:center;z-index:50;padding:16px";
+    ov.innerHTML = `<form class="mod on" style="max-width:420px;width:100%;display:block;padding:22px">
+      <h2 style="margin-top:0">Trocar minha senha</h2>
+      <label style="display:block;margin:8px 0 4px">Senha atual</label><input id="ms_atual" type="password" autocomplete="current-password" required style="width:100%;padding:8px">
+      <label style="display:block;margin:10px 0 4px">Nova senha (10 ou mais, com letras e números)</label><input id="ms_nova" type="password" autocomplete="new-password" required minlength="10" style="width:100%;padding:8px">
+      <label style="display:block;margin:10px 0 4px">Repita a nova senha</label><input id="ms_nova2" type="password" autocomplete="new-password" required style="width:100%;padding:8px">
+      <p id="ms_msg" style="min-height:1.2em;color:#ff96a4"></p>
+      <div style="display:flex;gap:8px;justify-content:flex-end"><button type="button" class="btn" id="ms_cancelar">Cancelar</button><button class="btn">Trocar</button></div></form>`;
+    document.body.appendChild(ov);
+    $("#ms_atual").focus();
+    $("#ms_cancelar").onclick = () => ov.remove();
+    ov.querySelector("form").onsubmit = async e => {
+      e.preventDefault();
+      if ($("#ms_nova").value !== $("#ms_nova2").value) { $("#ms_msg").textContent = "As duas senhas novas não são iguais."; return; }
+      const r = await fetch("/api/minha-senha", { method: "POST", credentials: "same-origin", headers: { "Content-Type": "application/json", "X-CSRF-Token": CSRF },
+        body: JSON.stringify({ atual: $("#ms_atual").value, nova: $("#ms_nova").value }) }).catch(() => null);
+      if (r && r.ok) { ov.querySelector("form").innerHTML = `<h2 style="margin-top:0">Senha trocada</h2><p>Use a nova senha na próxima entrada.</p><div style="text-align:right"><button type="button" class="btn" id="ms_ok">Ok</button></div>`; $("#ms_ok").onclick = () => ov.remove(); }
+      else { const j = r ? await r.json().catch(() => ({})) : {}; $("#ms_msg").textContent = j.detail || "Não consegui trocar a senha."; }
+    };
+  };
   $("#sair").onclick = async () => {
     await fetch("/api/logout", { method: "POST", credentials: "same-origin", headers: { "X-CSRF-Token": CSRF } }).catch(() => {});
     showLogin.last = ""; showLogin();

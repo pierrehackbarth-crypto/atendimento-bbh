@@ -27,6 +27,9 @@ from .financeiro_api import router as financeiro_router
 from .complemento_api import router as complemento_router
 from .auditoria_api import router as auditoria_router
 from .peticoes_api import router as peticoes_router
+from .painel_api import router as painel_router, laco_email
+from .painel_agenda import router as painel_agenda_router
+from .administrativo_api import router as administrativo_router
 
 
 logging.basicConfig(level=logging.INFO, format="%(asctime)s %(levelname)s %(name)s %(message)s")
@@ -38,6 +41,8 @@ _stop = threading.Event()
 async def lifespan(app):
     if get_settings().run_worker_in_process:
         threading.Thread(target=worker.loop, args=(_stop,), daemon=True).start()
+        # Meu Painel: busca automática dos e-mails do INSS na caixa vinculada (só se o administrador ligou)
+        threading.Thread(target=laco_email, args=(_stop,), daemon=True).start()
     yield
     _stop.set()
 
@@ -66,6 +71,12 @@ async def security_headers(request: Request, call_next):
             "frame-ancestors 'none'; form-action 'self'; base-uri 'none'")
     elif request.url.path.startswith("/financeiro"):
         # módulo financeiro (RPV Bancos): scripts servidos daqui mesmo (sem CDN), fontes do Google, PDFs do próprio servidor
+        resp.headers["Content-Security-Policy"] = (
+            "default-src 'self'; img-src 'self' data: blob:; style-src 'self' 'unsafe-inline' https://fonts.googleapis.com; "
+            "font-src 'self' data: https://fonts.gstatic.com; script-src 'self'; connect-src 'self'; "
+            "frame-ancestors 'none'; form-action 'self'; base-uri 'none'")
+    elif request.url.path.startswith("/painel"):
+        # módulo roxo (Meu Painel): scripts daqui mesmo, fonte Nunito do Google (céu noturno do THANOS)
         resp.headers["Content-Security-Policy"] = (
             "default-src 'self'; img-src 'self' data: blob:; style-src 'self' 'unsafe-inline' https://fonts.googleapis.com; "
             "font-src 'self' data: https://fonts.gstatic.com; script-src 'self'; connect-src 'self'; "
@@ -548,6 +559,9 @@ app.include_router(financeiro_router)
 app.include_router(complemento_router)
 app.include_router(auditoria_router)
 app.include_router(peticoes_router)
+app.include_router(painel_router)
+app.include_router(painel_agenda_router)
+app.include_router(administrativo_router)
 app.mount("/static", StaticFiles(directory=STATIC), name="static")
 
 
@@ -698,6 +712,68 @@ def peticoes_page(request: Request, db=Depends(get_db)):
 
 
 app.mount("/peticoes/web", StaticFiles(directory=PET_DIR), name="peticoes_web")
+
+
+PAINEL_DIR = os.path.join(STATIC, "painel")
+
+
+@app.get("/painel")
+def painel_redirect():
+    from fastapi.responses import RedirectResponse
+    return RedirectResponse("/painel/", status_code=307)
+
+
+@app.get("/painel/")
+def painel_page(request: Request, db=Depends(get_db)):
+    """Módulo roxo (Meu Painel). Só depois do login no THANOS e com a permissão do módulo."""
+    from .security import optional_user
+    from .permissions import has
+    from fastapi.responses import RedirectResponse, HTMLResponse
+    u = optional_user(request, db)
+    if not u:
+        return RedirectResponse("/?next=/painel/", status_code=303)
+    if not has(u, "painel"):
+        return HTMLResponse(
+            '<!doctype html><meta charset="utf-8"><title>THANOS – Meu Painel</title>'
+            '<body style="font-family:system-ui,sans-serif;max-width:560px;margin:60px auto;padding:0 16px;line-height:1.5">'
+            '<h1 style="font-size:20px">Meu Painel</h1><p>Seu usuário ainda não tem acesso ao Meu Painel. '
+            'Peça ao administrador para liberar em Usuários, no THANOS.</p><p><a href="/">Voltar ao THANOS</a></p>',
+            status_code=403, headers={"Cache-Control": "no-store"})
+    return FileResponse(os.path.join(PAINEL_DIR, "index.html"), headers={"Cache-Control": "no-store"})
+
+
+app.mount("/painel/web", StaticFiles(directory=PAINEL_DIR), name="painel_web")
+
+
+ADM_DIR = os.path.join(STATIC, "administrativo")
+
+
+@app.get("/administrativo")
+def administrativo_redirect():
+    from fastapi.responses import RedirectResponse
+    return RedirectResponse("/administrativo/", status_code=307)
+
+
+@app.get("/administrativo/")
+def administrativo_page(request: Request, db=Depends(get_db)):
+    """Módulo laranja (Processo Administrativo). Só depois do login no THANOS e com a permissão do módulo."""
+    from .security import optional_user
+    from .permissions import has
+    from fastapi.responses import RedirectResponse, HTMLResponse
+    u = optional_user(request, db)
+    if not u:
+        return RedirectResponse("/?next=/administrativo/", status_code=303)
+    if not has(u, "administrativo"):
+        return HTMLResponse(
+            '<!doctype html><meta charset="utf-8"><title>THANOS – Processo Administrativo</title>'
+            '<body style="font-family:system-ui,sans-serif;max-width:560px;margin:60px auto;padding:0 16px;line-height:1.5">'
+            '<h1 style="font-size:20px">Processo Administrativo</h1><p>Seu usuário ainda não tem acesso ao Processo Administrativo. '
+            'Peça ao administrador para liberar em Usuários, no THANOS.</p><p><a href="/">Voltar ao THANOS</a></p>',
+            status_code=403, headers={"Cache-Control": "no-store"})
+    return FileResponse(os.path.join(ADM_DIR, "index.html"), headers={"Cache-Control": "no-store"})
+
+
+app.mount("/administrativo/web", StaticFiles(directory=ADM_DIR), name="administrativo_web")
 
 
 @app.get("/usuarios")
