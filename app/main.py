@@ -7,7 +7,7 @@ from fastapi.staticfiles import StaticFiles
 from pydantic import BaseModel
 from sqlalchemy import select, func
 from sqlalchemy.exc import IntegrityError
-import io, os
+import io, os, posixpath, re
 
 from .config import get_settings
 from .db import Base, engine
@@ -53,8 +53,10 @@ app = FastAPI(title="THANOS – Atendimento (módulo vermelho) – Buss & Hackba
 
 @app.middleware("http")
 async def security_headers(request: Request, call_next):
-    # a cópia crua da ficha (com dados do escritório) só sai por /ficha/, depois do login
-    if request.url.path.startswith("/static/ficha/") or request.url.path == "/static/ficha":
+    # a cópia crua da ficha (com dados do escritório) só sai por /ficha/, depois do login.
+    # O caminho é normalizado antes ("/static//ficha", "/static/./ficha", "/static/x/../ficha" chegam ao mesmo arquivo).
+    _p = posixpath.normpath(re.sub(r"/+", "/", request.url.path))
+    if _p.startswith("/static/ficha/") or _p == "/static/ficha":
         return JSONResponse({"detail": "Não encontrado"}, status_code=404)
     resp = await call_next(request)
     if get_settings().session_cookie_secure:

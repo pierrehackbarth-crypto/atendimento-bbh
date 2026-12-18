@@ -127,6 +127,8 @@ def test_caixa_de_email(admin, env, monkeypatch, cb):
     from app import painel_api
     msg = email.message.EmailMessage()
     msg["Message-ID"] = "<m1@inss>"; msg["Date"] = "Wed, 16 Dec 2026 10:00:00 -0300"
+    msg["From"] = "INSS <naoresponda@inss.gov.br>"
+    msg["Authentication-Results"] = "mx.google.com; dkim=pass header.i=@inss.gov.br; spf=pass; dmarc=pass (p=REJECT) header.from=inss.gov.br"
     msg.set_content(EMAIL_INSS)
 
     class Falso:
@@ -191,3 +193,17 @@ def test_importar_planilha(admin, env, cb):
     assert cs["Fulano Teste"]["faltantes"] == "PPPS" and cs["Ciclano Teste"]["aguardar"] == "2027-02-04" and cs["Beltrana"]["protocoloEm"] == "2026-08-28"
     assert all(c["resp"] == env["b"] for c in cs.values())
     assert admin.post("/painel/api/casos/importar", json={"linhas": linhas}).json()["criados"] == 0
+
+
+def test_email_inss_falso_e_recusado():
+    import email as em
+    from app.painel_api import remetente_inss_ok
+    def m(frm, aut=None):
+        x = em.message.EmailMessage(); x["From"] = frm
+        if aut: x["Authentication-Results"] = aut
+        return x
+    assert remetente_inss_ok(m("INSS <naoresponda@inss.gov.br>", "mx.google.com; dkim=pass header.i=@inss.gov.br; dmarc=pass"))
+    assert remetente_inss_ok(m("naoresponda@inss.gov.br"))
+    assert not remetente_inss_ok(m("INSS <inss@golpe.com>"))
+    assert not remetente_inss_ok(m("INSS <naoresponda@inss.gov.br.golpe.com>"))
+    assert not remetente_inss_ok(m("naoresponda@inss.gov.br", "mx.google.com; dkim=none; spf=fail; dmarc=fail (p=REJECT)"))

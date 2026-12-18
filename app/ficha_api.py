@@ -177,6 +177,7 @@ def profiles(body: dict, user=Depends(current_user), db=Depends(get_db)):
 # ---------------- anexos ----------------
 @router.post("/assets")
 async def upload_asset(file: UploadFile = File(...), user=Depends(current_user), db=Depends(get_db)):
+    require(user, "fichas_editar")
     data = await file.read(MAX_ASSET_BYTES + 1)
     if len(data) > MAX_ASSET_BYTES:
         raise HTTPException(413, "Arquivo acima de 20 MB")
@@ -194,6 +195,7 @@ async def upload_asset(file: UploadFile = File(...), user=Depends(current_user),
 
 @router.get("/assets/{aid}")
 def get_asset(aid: str, user=Depends(current_user), db=Depends(get_db)):
+    require(user, "fichas_ver")
     a = db.get(Asset, aid)
     if not a or not a.storage_key:
         raise HTTPException(404, "Arquivo não encontrado")
@@ -210,6 +212,9 @@ def get_asset(aid: str, user=Depends(current_user), db=Depends(get_db)):
 def delete_asset(aid: str, user=Depends(current_user), db=Depends(get_db)):
     a = db.get(Asset, aid)
     if a and a.storage_key:
+        # apaga o anexo quem o enviou, o administrador ou quem pode editar fichas
+        if a.created_by != user.id and user.role != "admin":
+            require(user, "fichas_editar")
         storage.delete(a.storage_key)
         a.storage_key, a.deleted_at = None, now()
         audit(db, "ficha_asset_deleted", user_id=user.id, asset=aid)
