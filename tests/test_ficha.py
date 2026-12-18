@@ -53,3 +53,23 @@ def test_ai_fake_and_profiles(ca, env):
     assert r.status_code == 200 and r.json()["value"] == {}
     me = ca.get("/api/ficha/me").json()
     assert ca.post("/api/ficha/profiles", json={"ids": [me["id"]]}).json()[me["id"]]["name"] == "Advogado A"
+
+
+def test_ficha_crua_nao_sai_por_caminho_alternativo(env):
+    from fastapi.testclient import TestClient
+    from app.main import app
+    c = TestClient(app)
+    for p in ("/static/ficha/index.html", "/static//ficha/index.html", "/static/./ficha/index.html",
+              "/static/thanos/../ficha/index.html"):
+        assert c.get(p).status_code == 404, p
+
+
+def test_anexos_exigem_permissao_da_ficha(env, ca, cb):
+    from app import models
+    from app.db import SessionLocal
+    aid = ca.post("/api/ficha/assets", files={"file": ("laudo.pdf", b"%PDF-1.4 x", "application/pdf")}).json()["id"]
+    s = SessionLocal(); u = s.get(models.User, env["b"]); u.perms = {"fichas_ver": False, "fichas_editar": False}; s.commit(); s.close()
+    assert cb.get(f"/api/ficha/assets/{aid}").status_code == 403
+    assert cb.post("/api/ficha/assets", files={"file": ("a.pdf", b"%PDF", "application/pdf")}).status_code == 403
+    assert cb.delete(f"/api/ficha/assets/{aid}").status_code == 403
+    assert ca.get(f"/api/ficha/assets/{aid}").status_code == 200

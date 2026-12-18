@@ -490,6 +490,26 @@ def _texto_da_mensagem(msg) -> str:
     return partes[0][1] if partes else ""
 
 
+def remetente_inss_ok(msg) -> bool:
+    """O e-mail só mexe nos casos se vier de um endereço do governo (gov.br) e, quando o servidor de e-mail
+    informa a autenticação (o Gmail sempre informa), se ela confirmou o remetente (DMARC ou DKIM do gov.br).
+    Assim um e-mail falso, com "Protocolo:" e "Status atual:" copiados, não muda o status de um caso."""
+    from email.utils import parseaddr
+    rem = parseaddr(str(msg.get("From") or ""))[1].lower()
+    dom = rem.rsplit("@", 1)[-1] if "@" in rem else ""
+    if not (dom == "gov.br" or dom.endswith(".gov.br")):
+        return False
+    auts = [str(a).lower() for a in (msg.get_all("Authentication-Results") or [])]
+    if not auts:
+        return True
+    for a in auts:
+        if "dmarc=pass" in a:
+            return True
+        if re.search(r"dkim=pass[^;]*header\.(?:d|i)=@?(?:[\w-]+\.)*gov\.br\b", a):
+            return True
+    return False
+
+
 def buscar_emails(u=None) -> dict:
     """Lê a caixa vinculada (somente leitura; não marca como lida) e aplica os e-mails do INSS novos."""
     cfg = email_cfg()
@@ -500,7 +520,7 @@ def buscar_emails(u=None) -> dict:
     L = loja()
     try:
         desde = (datetime.now(timezone.utc) - timedelta(days=int(cfg.get("dias") or 30))).strftime("%d-%b-%Y")
-        novos = []
+        novos, rejeitados = [], []
         try:
             M = IMAP(cfg.get("servidor") or "imap.gmail.com", 993, timeout=60)
             try:
@@ -518,6 +538,9 @@ def buscar_emails(u=None) -> dict:
                     mid = (msg.get("Message-ID") or "").strip() or f"{cfg['usuario']}:{i.decode()}"
                     if mid in vistos:
                         continue
+                    if not remetente_inss_ok(msg):
+                        rejeitados.append(mid)
+                        continue
                     try:
                         quando = parsedate_to_datetime(msg.get("Date")).astimezone(timezone.utc).isoformat(timespec="seconds").replace("+00:00", "Z")
                     except Exception:  # noqa: BLE001
@@ -534,15 +557,18 @@ def buscar_emails(u=None) -> dict:
             cfg["ultimoErro"] = f"{_agora()} – {type(e).__name__}: {str(e)[:200]}"
             _email_gravar(cfg)
             raise HTTPException(502, "Não consegui ler a caixa de e-mail. Confira o e-mail e a senha de app. (" + str(e)[:150] + ")")
-        res = {"atualizados": [], "semCaso": [], "mensagens": len(novos)}
+        res = {"atualizados": [], "semCaso": [], "mensagens": len(novos), "recusados": len(rejeitados)}
         with L.trava:
+            if rejeitados:  # remetente fora do gov.br ou sem autenticação: ignorados (e não lidos de novo)
+                L.estado.setdefault("inss_vistos", []).extend(rejeitados)
+                L.registrar(u, "inss_caixa_recusados", n=len(rejeitados))
             for mid, quando, txt in sorted(novos, key=lambda x: x[1]):
                 r = aplicar_inss(L, u, ler_email_inss(txt), "caixa", quando)
                 res["atualizados"] += r["atualizados"]
                 res["semCaso"] += r["semCaso"]
                 L.estado.setdefault("inss_vistos", []).append(mid)
             L.estado["inss_vistos"] = L.estado["inss_vistos"][-5000:]
-            if novos:
+            if novos or rejeitados:
                 L.gravar()
                 L.registrar(u, "inss_caixa", n=len(novos), casos=len(res["atualizados"]))
         cfg["ultimaBusca"] = _agora()

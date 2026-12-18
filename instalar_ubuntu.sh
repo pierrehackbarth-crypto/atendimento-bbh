@@ -101,7 +101,7 @@ EOF
   sudo systemctl restart thanos.service
   # cópia de segurança diária às 23h (banco, documentos criptografados e .env), guarda 14 dias
   sudo tee /etc/cron.d/thanos-backup >/dev/null <<EOF
-0 23 * * * ${EU} mkdir -p "${HOME}/thanos-backups" && tar -czf "${HOME}/thanos-backups/thanos-\$(date +\%F).tar.gz" -C "${PASTA}" data storage .env && find "${HOME}/thanos-backups" -name 'thanos-*.tar.gz' -mtime +14 -delete
+0 23 * * * ${EU} umask 077 && mkdir -p "${HOME}/thanos-backups" && tar -czf "${HOME}/thanos-backups/thanos-\$(date +\%F).tar.gz" -C "${PASTA}" data storage .env && find "${HOME}/thanos-backups" -name 'thanos-*.tar.gz' -mtime +14 -delete
 EOF
   sleep 4
   if curl -fsS -o /dev/null http://127.0.0.1:8000/; then echo "ok – o sistema está rodando"; else
