@@ -6,12 +6,13 @@ O que cada usuário pode fazer segue as permissões definidas pelo administrador
 exclusão definitiva da lixeira só pelo administrador.
 """
 import json, re
+from fastapi.responses import JSONResponse
 from fastapi import APIRouter, Depends, HTTPException, Request, Response, UploadFile, File
 from sqlalchemy import select
 from .models import StoreDoc, StoreVersion, Asset, User, now
 from .security import get_db, current_user
 from .audit import audit
-from . import storage
+from . import storage, segredos
 from .permissions import has, require, effective
 
 router = APIRouter(prefix="/api/ficha")
@@ -123,6 +124,11 @@ async def set_doc(collection: str, doc_id: str, request: Request, user=Depends(c
         raise HTTPException(400, "JSON inválido")
     if not isinstance(data, dict):
         raise HTTPException(400, "Documento precisa ser um objeto")
+    if collection in segredos.COLECOES:
+        try:   # senha do gov.br: nunca grava em texto aberto
+            data, _ = segredos.proteger(data, db)
+        except segredos.SemChave as e:
+            raise HTTPException(503, str(e))
     if r:
         r.data, r.updated_at, r.updated_by = data, now(), user.id
     else:
@@ -158,6 +164,32 @@ def delete_doc(collection: str, doc_id: str, user=Depends(current_user), db=Depe
         audit(db, f"ficha_{collection}_delete", user_id=user.id, doc=doc_id)
         db.commit()
     return {"ok": True}
+
+
+# ---------------- senha do gov.br (criptografada) ----------------
+@router.post("/segredo/{collection}/{doc_id}")
+def mostrar_segredo(collection: str, doc_id: str, body: dict | None = None, user=Depends(current_user), db=Depends(get_db)):
+    """Botão "Mostrar" da ficha: devolve a senha do gov.br aberta e registra quem viu (Auditoria).
+    Quem pode ver a ficha pode ver a senha (decisão do escritório: todos precisam dela em algum momento)."""
+    if collection not in segredos.COLECOES:
+        raise HTTPException(404, "Coleção desconhecida")
+    require(user, READ_PERM[collection])
+    campo = str((body or {}).get("campo") or "senhaGovbr")
+    if campo not in segredos.CAMPOS:
+        raise HTTPException(400, "Campo inválido")
+    r = db.get(StoreDoc, (collection, _id(doc_id)))
+    if not r:
+        raise HTTPException(404, "Ficha não encontrada")
+    if not _visible(collection, r.data, user):
+        raise HTTPException(403, "Ficha de outro atendente")
+    d = r.data.get("d") if isinstance(r.data.get("d"), dict) else {}
+    try:
+        valor = segredos.decifrar(d.get(campo) or "")
+    except segredos.SemChave as e:
+        raise HTTPException(503, str(e))
+    audit(db, "ficha_govbr_vista", user_id=user.id, doc=doc_id, cliente=str(d.get("nome") or "")[:120])
+    db.commit()
+    return JSONResponse({"valor": valor}, headers={"Cache-Control": "no-store"})
 
 
 # ---------------- usuários ----------------

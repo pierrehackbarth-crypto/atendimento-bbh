@@ -37,8 +37,25 @@ CONSENT_VERSION = "2026-10"
 _stop = threading.Event()
 
 
+def _converter_senhas_govbr():
+    """Na partida: senhas do gov.br que ainda estejam em texto aberto nas fichas passam a ser criptografadas."""
+    from . import segredos
+    from .db import SessionLocal
+    db = SessionLocal()
+    try:
+        n = segredos.converter_existentes(db)
+        if n:
+            logging.getLogger("atendimento").warning("Senhas gov.br criptografadas em %d ficha(s); chave em %s", n, segredos.caminho_chave())
+    except Exception as e:  # noqa: BLE001 – não impede o sistema de subir; a ficha avisa ao salvar
+        logging.getLogger("atendimento").error("Não foi possível criptografar as senhas gov.br: %s", e)
+        db.rollback()
+    finally:
+        db.close()
+
+
 @asynccontextmanager
 async def lifespan(app):
+    _converter_senhas_govbr()
     if get_settings().run_worker_in_process:
         threading.Thread(target=worker.loop, args=(_stop,), daemon=True).start()
         # Meu Painel: busca automática dos e-mails do INSS na caixa vinculada (só se o administrador ligou)

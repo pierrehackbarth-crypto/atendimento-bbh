@@ -130,6 +130,14 @@
     },
   };
 
+  /* ---------- senha do gov.br: fica criptografada no servidor; "Mostrar" pede a senha aberta (registrado na Auditoria) ---------- */
+  const segredos = {
+    async mostrar(col, id, campo) {
+      const r = await api(`/api/ficha/segredo/${enc(col)}/${enc(id)}`, { method: "POST", json: { campo } });
+      return (await r.json()).valor || "";
+    },
+  };
+
   /* ---------- permissões: esconde o que o usuário não pode usar (o servidor também bloqueia) ---------- */
   meP.then(m => {
     const P = m.perms || {}, hide = [];
@@ -160,6 +168,6 @@
     if (document.readyState === "loading") document.addEventListener("DOMContentLoaded", add); else add();
   }).catch(() => {});
 
-  const CAPS = { db, user, assets, downloads, sample, mcp };
+  const CAPS = { db, user, assets, downloads, sample, mcp, segredos };
   window.claude = Object.freeze({ use: async name => { try { await meP; } catch (_) { return null; } return CAPS[name] || null; } });
 })();

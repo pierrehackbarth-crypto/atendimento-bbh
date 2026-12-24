@@ -155,6 +155,7 @@ ACOES_BD = {
     "tramitacao_conectado": ("acesso", "Conectou o Tramitação Inteligente"), "tramitacao_desconectado": ("acesso", "Desconectou o Tramitação Inteligente"),
     "ficha_revised": ("atendimento", "Salvou uma ficha de atendimento"), "ficha_ai_call": ("atendimento", "Usou a IA na ficha"),
     "ficha_asset_uploaded": ("atendimento", "Anexou um arquivo à ficha"), "ficha_asset_deleted": ("atendimento", "Removeu um arquivo da ficha"),
+    "ficha_govbr_vista": ("atendimento", "Viu a senha do gov.br de um cliente"),
     "peticao_salva": ("peticoes", "Salvou uma petição"), "peticao_excluida": ("peticoes", "Excluiu uma petição"),
 }
 
@@ -168,6 +169,8 @@ def _banco(db, nomes):
         ref = ""
         if meta.get("target"):
             ref = "usuário " + (nomes.get(meta["target"]) or meta["target"])
+        elif meta.get("cliente"):
+            ref = "cliente " + str(meta["cliente"])
         elif meta.get("ip"):
             ref = "IP " + str(meta["ip"])
         at = e.at if e.at.tzinfo else e.at.replace(tzinfo=ZoneInfo("UTC"))

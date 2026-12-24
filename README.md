@@ -243,6 +243,13 @@ A página "Prestação de contas" do claude.ai virou a segunda ferramenta do mó
 - **Word** (`docx.js`) sai do papel timbrado `timbrado.docx` (cabeçalho e rodapé da inicial modelo), em Bookman Old Style 12; dado que falta sai entre colchetes e marcado em amarelo.
 - CID-10: `cid10.json` (DATASUS). Rascunhos ficam no servidor (`/api/peticoes/rascunhos`, coleção `peticoes`). Permissão "Abrir as Petições Iniciais" (aberta por padrão para advogado e assistente).
 
+## Senha do gov.br dos clientes (criptografada)
+
+- O campo **Senha do gov.br** da ficha é gravado criptografado no banco (`cripto:v1:...`); o navegador só recebe o texto embaralhado e a ficha mostra `••••••••`.
+- O botão **Mostrar** pede a senha ao servidor (`POST /api/ficha/segredo/fichas/{id}`); vale para todos que veem a ficha e cada consulta fica na **Auditoria** ("Viu a senha do gov.br de um cliente").
+- A chave fica em `~/.thanos/chave-senhas-govbr.key` (ajustável por `GOVBR_KEY_FILE`), **fora** da pasta do sistema e do backup diário. É criada sozinha na primeira vez. **Guarde uma cópia fora do servidor**: sem ela as senhas não podem ser recuperadas. Se a chave sumir e já houver senhas criptografadas, o sistema não cria outra por cima: salvar uma senha nova dá erro até a cópia ser recolocada.
+- Na partida do servidor, senhas antigas em texto aberto (fichas e lixeira) são convertidas; backups importados também entram criptografados. Backups feitos antes desta versão ainda têm as senhas legíveis.
+
 ## Auditoria (tela Usuários, só o administrador)
 
 Em `/usuarios#auditoria`: quem fez o quê, mais recentes primeiro, com filtro por módulo, pessoa, período e busca (processo, cliente). Atalhos para exclusões de prazos, trocas de equipe e de responsável, prazos cumpridos/reabertos, recibos, entradas no sistema e senhas erradas; a lista sai em CSV. Junta o que cada módulo já registra (`data/prazos/atividade.jsonl`, `data/financeiro/atividade.jsonl`, `data/financeiro/complemento/atividade.jsonl` e a tabela `audit_events`). A partir desta versão os Prazos anotam também de qual para qual equipe (ou responsável) o prazo foi trocado e o cliente. Código: `app/auditoria_api.py`; testes: `tests/test_auditoria.py`.
