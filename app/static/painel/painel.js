@@ -278,7 +278,7 @@
       fichasNovas().length && [g ? "distribuir" : "hoje", "novo", pl(fichasNovas().length, "ficha nova do atendimento sem caso", "fichas novas do atendimento sem caso")],
       nInss && ["hoje", "", pl(nInss, "alerta do INSS", "alertas do INSS")],
       nLemb && ["hoje", "novo", pl(nLemb, "lembrete de WhatsApp para enviar", "lembretes de WhatsApp para enviar")],
-      nAv && ["avisos", "novo", pl(nAv, "cliente para avisar no WhatsApp (perícia, exigência ou documento)", "clientes para avisar no WhatsApp (perícia, exigência ou documento)")],
+      nAv && ["avisos", "novo", pl(nAv, "cliente para avisar no WhatsApp (audiência, perícia, exigência ou documento)", "clientes para avisar no WhatsApp (audiência, perícia, exigência ou documento)")],
     ].filter(Boolean);
     const bt = (k, t, n) => `<button data-aba="${k}" class="${ABA === k ? "on" : ""}">${t}${n ? `<span class="n">${n}</span>` : ""}</button>`;
     $("#app").innerHTML = `<section class="hero"><div class="in"><div class="hl">
@@ -568,7 +568,8 @@
   /* ---------------- avisos ao cliente pelo WhatsApp (app/static/painel/avisos.js) ---------------- */
   const AV = () => window.AVISOS;
   const avisosTodos = () => AV() ? AV().lista(S.casos, S.pedidos) : [];
-  const avisosPend = () => avisosTodos().filter(x => !x.aviso);
+  const audsTodas = () => AV() ? AV().listaAud(S.audiencias) : [];
+  const avisosPend = () => [...avisosTodos().filter(x => !x.aviso), ...audsTodas().filter(x => !x.aviso), ...(S.audDetectadas || [])];
   let AVF = "pend";
   function linhaAviso(x) {
     const c = x.caso, a = x.aviso, n = x.dia ? diasAte(x.dia) : null;
@@ -585,11 +586,26 @@
     const todos = avisosTodos(), ordem = (a, b) => String(a.dia || "9").localeCompare(String(b.dia || "9")) || a.caso.cliente.localeCompare(b.caso.cliente, "pt-BR");
     const ver = todos.filter(x => AVF === "pend" ? !x.aviso : !!x.aviso).sort(ordem);
     const sec = (t, f, dica) => { const xs = ver.filter(f); return xs.length ? `<div class="grupo"><h2>${t} <span class="qt">${xs.length}</span></h2>${dica ? `<p class="muted" style="margin-top:-4px">${dica}</p>` : ""}<div class="lst1">${xs.slice(0, 300).map(linhaAviso).join("")}</div></div>` : ""; };
-    const nP = todos.filter(x => !x.aviso).length, nF = todos.length - nP;
+    const auds = audsTodas(), det = S.audDetectadas || [];
+    const nF = todos.filter(x => x.aviso).length + auds.filter(x => x.aviso).length, nP = todos.length + auds.length - nF + det.length;
+    const MOM = { intimacao: "Avisar que foi marcada", semana: "Lembrete de 1 semana", vespera: "Lembrete da véspera" };
+    const audVer = auds.filter(x => AVF === "pend" ? !x.aviso : !!x.aviso);
+    const linhaAud = x => { const a = x.a, n = diasAte(a.data);
+      return `<div class="mini avl" data-aud="${esc(a.id)}" tabindex="0"><div><span class="st" style="--st:${TOM.erro[0]};--sb:${TOM.erro[1]}">Audiência · ${esc(MOM[x.m])}</span>
+        <b>${esc(a.cliente)}</b><span class="muted"> · ${esc([a.proc, a.tipo, a.modalidade].filter(Boolean).join(" · "))}</span>
+        <div class="muted" style="margin-top:2px"><b>${esc(dataLonga(a.data))}${a.hora ? " às " + esc(a.hora) : ""}</b> (${n === 0 ? "hoje" : n === 1 ? "amanhã" : "em " + n + " dias"})${a.local && a.modalidade !== "Videoconferência" ? " · " + esc(a.local) : ""}${x.proximo ? ` · próximo lembrete em ${dataBR(x.proximo)}` : ""}</div></div>
+        <div class="row">${x.aviso ? `<span class="tag ok">avisado ✓ ${esc(primeiro(x.aviso.u))} ${quando(x.aviso.em)}</span>` : ""}
+          <button class="btn sm ${x.aviso ? "" : "primary"}" data-avaud="${esc(a.id)}" data-m="${x.m}">${x.aviso ? "Avisar de novo" : "Preparar lembrete"}</button></div></div>`; };
+    const secAud = (audVer.length || (AVF === "pend" && det.length)) ? `<div class="grupo"><h2>Audiências <span class="qt">${audVer.length + (AVF === "pend" ? det.length : 0)}</span></h2>
+      <p class="muted" style="margin-top:-4px">Três lembretes: quando chega a intimação, uma semana antes e na véspera (dia útil anterior). Cada um aparece aqui no dia certo.</p>
+      ${AVF === "pend" && det.length ? `<div class="recado" style="margin-bottom:8px"><b>Intimações com audiência no Controle de Prazos</b> (confira a data e confirme para começar os lembretes)</div>${det.map(d => `<div class="mini avl"><div><span class="st" style="--st:${TOM.acao[0]};--sb:${TOM.acao[1]}">Intimação de audiência</span>
+        <b>${esc(d.cliente || "Cliente não informado")}</b><span class="muted"> · ${esc(d.proc)}</span><div class="muted" style="margin-top:2px">${d.data ? `<b>${esc(dataLonga(d.data))}${d.hora ? " às " + esc(d.hora) : ""}</b> (data lida na intimação) · ` : "data não encontrada no texto · "}${esc(d.texto.slice(0, 160))}</div></div>
+        <div class="row"><button class="btn sm primary" data-audconf="${esc(d.prazoItem)}">Confirmar audiência</button></div></div>`).join("")}` : ""}
+      <div class="lst1">${audVer.map(linhaAud).join("")}</div></div>` : "";
     return `<div class="recado">Texto pronto para o WhatsApp: clique em <b>Preparar aviso</b>, confira a mensagem, abra o WhatsApp e envie. Depois marque como avisado. O THANOS não manda nada sozinho.</div>
       <div class="filtro"><div class="seg"><button data-avf="pend" class="${AVF === "pend" ? "on" : ""}">A avisar (${nP})</button><button data-avf="feito" class="${AVF === "feito" ? "on" : ""}">Já avisados (${nF})</button></div>
-        <button class="btn sm" id="avAvulso">＋ Aviso para outro cliente</button></div>
-      ${sec("Perícias e avaliações sociais marcadas", x => x.tipo === "pericia" || x.tipo === "avaliacao", "Do Processo Administrativo: itens de perícia médica e avaliação social com data a partir de hoje.")
+        <button class="btn sm" id="avAvulso">＋ Aviso para outro cliente</button><button class="btn sm" id="avNovaAud">＋ Audiência</button></div>
+      ${secAud + sec("Perícias e avaliações sociais marcadas", x => x.tipo === "pericia" || x.tipo === "avaliacao", "Do Processo Administrativo: itens de perícia médica e avaliação social com data a partir de hoje.")
       + sec("Exigências do INSS", x => x.tipo === "exigencia", "Exigências em aberto, dentro do prazo, registradas no THANOS (as importadas da planilha antiga não entram).")
       + sec("Documentos faltando", x => x.tipo === "documentos", "Pedidos de documento pendentes e casos com documentos faltantes no Administrativo.")
       || `<div class="vazio">${AVF === "pend" ? "✓ Nenhum cliente para avisar agora." : "Nenhum aviso registrado nos últimos dias."}</div>`}`;
@@ -598,6 +614,14 @@
     const c = S.casos.find(x => x.id === cid); if (!c) return;
     AV().abrir({ caso: c, tipo, item, pedido, pedidos: S.pedidos, eu: { id: S.eu.id, nome: nome(S.eu.id) }, modelos: S.avisosModelos || {},
       modal, fechar, toast, api, nomePessoa: id => primeiro(id), depois: carregar });
+  }
+  const ctxAud = () => ({ eu: { id: S.eu.id, nome: nome(S.eu.id) }, modelos: S.avisosModelos || {}, modal, fechar, toast, api, nomePessoa: id => primeiro(id), depois: carregar, casos: S.casos });
+  function formAvisoAud(id, momento) {
+    const a = (S.audiencias || []).find(x => x.id === id); if (!a) return;
+    AV().abrirAudiencia({ ...ctxAud(), aud: a, momento, editar: x => formAud(x) });
+  }
+  function formAud(pre) {
+    AV().formAudiencia({ ...ctxAud(), pre, aoCriar: a => { const n = (S.audiencias || []).find(x => x.id === a.id) || a; AV().abrirAudiencia({ ...ctxAud(), aud: n, momento: "intimacao", editar: x => formAud(x) }); } });
   }
   function formAvisoAvulso() {
     const cs = S.casos.filter(c => c.etapa !== "encerrado").sort((a, b) => a.cliente.localeCompare(b.cliente, "pt-BR"));
@@ -733,6 +757,10 @@
     document.querySelectorAll("[data-avisar]").forEach(b => b.onclick = e => { e.stopPropagation(); formAviso(b.dataset.avisar, b.dataset.tipo, b.dataset.item, b.dataset.pedido); });
     document.querySelectorAll("[data-avf]").forEach(b => b.onclick = () => { AVF = b.dataset.avf; desenhar(); });
     const avv = $("#avAvulso"); if (avv) avv.onclick = formAvisoAvulso;
+    const ana = $("#avNovaAud"); if (ana) ana.onclick = () => formAud({});
+    document.querySelectorAll("[data-avaud]").forEach(b => b.onclick = e => { e.stopPropagation(); formAvisoAud(b.dataset.avaud, b.dataset.m); });
+    document.querySelectorAll(".mini[data-aud]").forEach(el => el.onclick = () => formAvisoAud(el.dataset.aud));
+    document.querySelectorAll("[data-audconf]").forEach(b => b.onclick = e => { e.stopPropagation(); formAud({ ...(S.audDetectadas || []).find(d => d.prazoItem === b.dataset.audconf) }); });
     const avm = $("#salvarAvisos"); if (avm) avm.onclick = async () => {
       try { await api("PUT", "/avisos/modelos", AV().lerModelos()); toast("Textos dos avisos salvos"); await carregar(); } catch (e) { toast(e.message, true); } };
     const fp = $("#fPessoa"); if (fp) fp.onchange = () => { FILTRO.pessoa = fp.value; desenhar(); };
@@ -856,6 +884,7 @@
     else if (h.a === "complemento") t = "lançou a prestação no Complemento Positivo";
     else if (h.a === "aviso") t = `avisou o cliente no WhatsApp (${esc((((window.AVISOS || {}).MODELOS || {})[h.tipo] || {}).nome || h.tipo)})`;
     else if (h.a === "aviso_desfeito") t = "desfez um “cliente avisado”";
+    else if (h.a === "audiencia") t = `registrou audiência para ${dataBR(h.data)}`;
     else t = esc(h.a);
     return `<div><b>${esc(quem)}</b> ${t} <i>${quando(h.t)}</i>${h.recado ? `<br><span class="muted">“${esc(h.recado)}”</span>` : ""}</div>`;
   }

@@ -628,7 +628,7 @@ def estado(user=Depends(painel_user), db=Depends(get_db)):
         cids = set(minhas_cidades(user, cfg))
         peds = [p for p in pedidos.values() if g or p["caso"] in ids or p["cidade"] in cids or p.get("criadoPor") == user.id]
         e = email_cfg() if user.role == "admin" or g else {}
-        from . import painel_agenda as A
+        from . import painel_agenda as A, painel_avisos as AV
         casos = [{**c, "desde": desde(c)} for c in casos]
         return {
             "eu": {**_publico(user), "gestor": g, "admin": user.role == "admin", "cidades": sorted(cids),
@@ -644,6 +644,7 @@ def estado(user=Depends(painel_user), db=Depends(get_db)):
             "fichasNovas": A.fichas_novas(L, user, cfg, db), "prazosJud": A.prazos_judiciais(user, casos),
             "inssSemCaso": L.estado.get("inss_sem_caso") or [],
             "avisosModelos": L.estado.get("avisos_modelos") or {},
+            "audiencias": AV._visiveis_auds(L), "audDetectadas": AV.detectadas(L, user),
             "email": {"usuario": e.get("usuario", ""), "auto": bool(e.get("auto")), "minutos": e.get("minutos") or 20,
                       "ultimaBusca": e.get("ultimaBusca", ""), "ultimoErro": e.get("ultimoErro", ""), "vinculada": bool(e.get("senha"))} if (g or user.role == "admin") else None,
             "rev": L.estado["rev"],

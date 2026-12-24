@@ -58,3 +58,44 @@ def test_modelos_so_a_gestao(env, admin, cb):
     # a configuração do painel não apaga os modelos
     admin.put("/painel/api/config", json={"cidades": [{"nome": "Blumenau", "usuarios": [env["a"]]}], "gestores": [env["a"]]})
     assert admin.put("/painel/api/avisos/modelos", json={"pericia": ""}).json() == {}
+
+
+def test_extrai_data_da_intimacao():
+    from app.painel_avisos import extrair_data
+    assert extrair_data("Intimação - AUDIÊNCIA DE INSTRUÇÃO E JULGAMENTO DESIGNADA para 10/03/2099 às 14:30, sala 2") == ("2099-03-10", "14:30")
+    assert extrair_data("Prazo de 15 dias em 01/02/2099. Audiência designada: 05/03/2099 9h00") == ("2099-03-05", "09:00")
+    assert extrair_data("Audiência designada (data no processo)") == ("", "")
+    assert extrair_data("Contrarrazões 10/03/2099") == ("", "")
+
+
+def test_audiencia_detectada_e_lembretes(env, admin):
+    from datetime import date, timedelta
+    from app import prazos_api as Z
+    Lz = Z.loja()
+    dia = date.today().isoformat()
+    with Lz.trava:
+        Lz.estado["dias"][dia] = {"items": {"it1": {"proc": "50012345620994047205", "cliente": "Fulano de Tal", "cpf": "",
+                                                     "evento": "AUDIÊNCIA DE INSTRUÇÃO E JULGAMENTO DESIGNADA para 10/03/2099 às 14:30"},
+                                             "it2": {"proc": "50012345620994047206", "cliente": "Outro", "evento": "Contrarrazões"}}}
+        Lz.gravar()
+    e = admin.get("/painel/api/estado").json()
+    det = e["audDetectadas"]
+    assert len(det) == 1 and det[0]["data"] == "2099-03-10" and det[0]["hora"] == "14:30" and det[0]["prazoItem"] == "it1"
+    assert admin.post("/painel/api/audiencias", json={"cliente": "", "data": "2099-03-10"}).status_code == 400
+    r = admin.post("/painel/api/audiencias", json={**det[0], "modalidade": "Videoconferência", "link": "https://meet.example/x"})
+    assert r.status_code == 200, r.text
+    aud = r.json()
+    e = admin.get("/painel/api/estado").json()
+    assert e["audDetectadas"] == [] and e["audiencias"][0]["id"] == aud["id"]
+    assert admin.post(f"/painel/api/audiencias/{aud['id']}/avisos", json={"momento": "semana", "telefone": "1"}).status_code == 400
+    assert admin.post(f"/painel/api/audiencias/{aud['id']}/avisos", json={"momento": "outro", "telefone": "47999990000"}).status_code == 400
+    r = admin.post(f"/painel/api/audiencias/{aud['id']}/avisos", json={"momento": "intimacao", "telefone": "(47) 99999-0000"})
+    assert r.json()["avisos"][0]["momento"] == "intimacao" and r.json()["telefone"] == "(47) 99999-0000"
+    # remarcada: lembretes recomeçam
+    r = admin.patch(f"/painel/api/audiencias/{aud['id']}", json={"data": "2099-04-01"})
+    assert r.json()["avisos"] == [] and r.json()["remarcadaDe"] == "2099-03-10"
+    # cancelada some da lista
+    admin.patch(f"/painel/api/audiencias/{aud['id']}", json={"cancelar": True})
+    assert admin.get("/painel/api/estado").json()["audiencias"] == []
+    # telefone da audiência sem caso: procura ficha pelo CPF (aqui não há)
+    assert admin.get(f"/painel/api/audiencias/{aud['id']}/telefone").json()["fonte"] == "audiencia"

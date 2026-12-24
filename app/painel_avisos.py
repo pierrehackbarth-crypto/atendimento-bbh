@@ -20,7 +20,7 @@ from . import painel_api as P
 
 router = APIRouter(prefix="/painel/api")
 
-TIPOS = ("pericia", "avaliacao", "documentos", "exigencia", "livre")
+TIPOS = ("pericia", "avaliacao", "documentos", "exigencia", "livre", "audiencia_intimacao", "audiencia_semana", "audiencia_vespera")
 LIM_MODELO = 3000
 HORA_RX = re.compile(r"^\d{2}:\d{2}$")
 
@@ -170,3 +170,191 @@ async def gravar_modelos(request: Request, user=Depends(P.painel_user), db=Depen
         L.gravar()
         L.registrar(user, "avisos_modelos", tipos=sorted(d))
         return m
+
+
+# ---------------------------------------------------------------- audiências (pedido de 24/12)
+# Lembrete ao cliente em três momentos: quando chega a intimação, uma semana antes e na véspera.
+# A audiência fica em estado["audiencias"] (não depende de haver caso no Meu Painel: muitos clientes judiciais não têm).
+# As intimações do Controle de Prazos que falam em audiência aparecem como "detectadas" para alguém confirmar a data.
+MOMENTOS = ("intimacao", "semana", "vespera")
+MODALIDADES = ("Presencial", "Videoconferência", "Híbrida")
+LIM_AUD = {"cliente": 200, "proc": 40, "cpf": 20, "tipo": 120, "local": 300, "link": 400, "obs": 1000}
+DATA_BR = re.compile(r"(\d{1,2})/(\d{1,2})/(\d{4})(?:\D{0,12}?(\d{1,2})\s*[:h]\s*(\d{2}))?")
+
+
+def _auds(L) -> dict:
+    return L.estado.setdefault("audiencias", {})
+
+
+def _t(v, k) -> str:
+    return re.sub(r"[\x00-\x08\x0b\x0c\x0e-\x1f]", "", str(v or "")).strip()[:LIM_AUD[k]]
+
+
+def extrair_data(texto: str):
+    """Data e hora da audiência no texto da intimação (a primeira data depois da palavra audiência)."""
+    t = str(texto or "")
+    i = P._sem_acento(t).find("audiencia")
+    if i < 0:
+        return "", ""
+    m = DATA_BR.search(t, i) or DATA_BR.search(t)
+    if not m:
+        return "", ""
+    d, mes, a = int(m.group(1)), int(m.group(2)), int(m.group(3))
+    if not (1 <= d <= 31 and 1 <= mes <= 12):
+        return "", ""
+    hora = f"{int(m.group(4)):02d}:{m.group(5)}" if m.group(4) and int(m.group(4)) < 24 else ""
+    return f"{a:04d}-{mes:02d}-{d:02d}", hora
+
+
+def _visiveis_auds(L) -> list:
+    from datetime import date, timedelta
+    desde = (date.today() - timedelta(days=2)).isoformat()
+    return sorted((a for a in _auds(L).values() if not a.get("cancelada") and a.get("data", "") >= desde), key=lambda a: (a["data"], a.get("hora", "")))
+
+
+def detectadas(L, user) -> list:
+    """Intimações recentes do Controle de Prazos que mencionam audiência e ainda não viraram audiência no painel."""
+    if not has(user, "prazos"):
+        return []
+    from datetime import date, timedelta
+    from . import prazos_api as Z
+    ligadas = {a.get("prazoItem") for a in _auds(L).values() if a.get("prazoItem")}
+    ini = (date.today() - timedelta(days=45)).isoformat()
+    out = []
+    Lz = Z.loja()
+    with Lz.trava:
+        for dia, v in (Lz.estado.get("dias") or {}).items():
+            if dia < ini or not isinstance(v, dict):
+                continue
+            for iid, it in (v.get("items") or {}).items():
+                if not it or iid in ligadas:
+                    continue
+                txt = " ".join(str(it.get(k) or "") for k in ("tipo", "evento", "prov"))
+                if "audiencia" not in P._sem_acento(txt):
+                    continue
+                data, hora = extrair_data(txt)
+                if data and data < date.today().isoformat():
+                    continue
+                out.append({"prazoItem": iid, "proc": it.get("proc", ""), "cliente": it.get("cliente", ""), "cpf": it.get("cpf", ""),
+                            "texto": txt[:600], "data": data, "hora": hora, "prazo": dia})
+    out.sort(key=lambda x: x["data"] or "9")
+    return out[:100]
+
+
+def _caso_do_proc(L, proc):
+    p = _digitos(proc)
+    if len(p) < 15:
+        return None
+    return next((c for c in L.estado["casos"].values() if _digitos(c.get("processo")) == p), None)
+
+
+def _ler_aud(d, a, L):
+    for k in ("cliente", "proc", "cpf", "tipo", "local", "link", "obs"):
+        if k in d:
+            a[k] = _t(d[k], k)
+    if "telefone" in d:
+        a["telefone"] = _tel(d["telefone"])
+    if "data" in d:
+        if not P.DIA_RX.match(str(d["data"] or "")):
+            raise HTTPException(400, "Informe o dia da audiência")
+        a["data"] = d["data"]
+    if "hora" in d:
+        h = str(d["hora"] or "")
+        if h and not HORA_RX.match(h):
+            raise HTTPException(400, "Horário inválido")
+        a["hora"] = h
+    if "modalidade" in d:
+        a["modalidade"] = d["modalidade"] if d["modalidade"] in MODALIDADES else "Presencial"
+    if "caso" in d:
+        cid = str(d["caso"] or "")
+        a["caso"] = cid if cid in L.estado["casos"] else ""
+    if not a.get("cliente"):
+        raise HTTPException(400, "Informe o cliente")
+    if not a.get("data"):
+        raise HTTPException(400, "Informe o dia da audiência")
+    if not a.get("caso"):
+        c = _caso_do_proc(L, a.get("proc"))
+        a["caso"] = c["id"] if c else ""
+
+
+@router.get("/audiencias")
+def listar_audiencias(user=Depends(P.painel_user)):
+    L = P.loja()
+    with L.trava:
+        return {"audiencias": _visiveis_auds(L), "detectadas": detectadas(L, user)}
+
+
+@router.post("/audiencias")
+async def nova_audiencia(request: Request, user=Depends(P.painel_user)):
+    d = await P._corpo(request)
+    L = P.loja()
+    with L.trava:
+        aid = secrets.token_hex(6)
+        a = {"id": aid, "cliente": "", "proc": "", "cpf": "", "tipo": "", "local": "", "link": "", "obs": "", "telefone": "", "data": "", "hora": "",
+             "modalidade": "Presencial", "caso": "", "avisos": [], "criadoPor": user.id, "em": P._agora(),
+             "prazoItem": str(d.get("prazoItem") or "")[:80]}
+        _ler_aud(d, a, L)
+        _auds(L)[aid] = a
+        if a["caso"]:
+            P._hist(L.estado["casos"][a["caso"]], user, "audiencia", data=a["data"])
+        L.gravar()
+        L.registrar(user, "audiencia", aud=aid, cliente=a["cliente"], data=a["data"])
+        return a
+
+
+@router.patch("/audiencias/{aid}")
+async def editar_audiencia(aid: str, request: Request, user=Depends(P.painel_user)):
+    d = await P._corpo(request)
+    L = P.loja()
+    with L.trava:
+        a = _auds(L).get(aid)
+        if not a:
+            raise HTTPException(404, "Audiência não encontrada")
+        if d.get("cancelar"):
+            a["cancelada"] = {"u": user.id, "em": P._agora()}
+        else:
+            antes = a.get("data")
+            _ler_aud(d, a, L)
+            if antes and antes != a["data"]:  # remarcada: os lembretes recomeçam
+                a["remarcadaDe"] = antes
+                a["avisos"] = []
+        L.gravar()
+        L.registrar(user, "audiencia_cancelada" if d.get("cancelar") else "audiencia_editar", aud=aid, cliente=a.get("cliente"))
+        return a
+
+
+@router.get("/audiencias/{aid}/telefone")
+def telefone_aud(aid: str, user=Depends(P.painel_user), db=Depends(get_db)):
+    L = P.loja()
+    with L.trava:
+        a = _auds(L).get(aid)
+        if not a:
+            raise HTTPException(404, "Audiência não encontrada")
+        if _digitos(a.get("telefone")):
+            return {"telefone": a["telefone"], "fonte": "audiencia"}
+        c = L.estado["casos"].get(a.get("caso") or "")
+        if c:
+            return dict(zip(("telefone", "fonte"), procurar_telefone(L, c, db)))
+        return dict(zip(("telefone", "fonte"), procurar_telefone(L, {"id": "", "cpf": a.get("cpf")}, db)))
+
+
+@router.post("/audiencias/{aid}/avisos")
+async def avisar_audiencia(aid: str, request: Request, user=Depends(P.painel_user)):
+    d = await P._corpo(request)
+    L = P.loja()
+    with L.trava:
+        a = _auds(L).get(aid)
+        if not a:
+            raise HTTPException(404, "Audiência não encontrada")
+        if d.get("momento") not in MOMENTOS:
+            raise HTTPException(400, "Momento do lembrete inválido")
+        tel = _tel(d.get("telefone"))
+        if len(_digitos(tel)) < 10:
+            raise HTTPException(400, "Informe o telefone do cliente com DDD")
+        a["telefone"] = tel
+        a.setdefault("avisos", []).append({"id": secrets.token_hex(4), "momento": d["momento"], "u": user.id, "em": P._agora(), "tel": tel})
+        if a.get("caso") and a["caso"] in L.estado["casos"]:
+            P._hist(L.estado["casos"][a["caso"]], user, "aviso", tipo="audiencia_" + d["momento"])
+        L.gravar()
+        L.registrar(user, "aviso_whatsapp", aud=aid, cliente=a.get("cliente"), tipo="audiencia_" + d["momento"])
+        return a

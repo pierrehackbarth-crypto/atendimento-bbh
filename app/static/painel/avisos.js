@@ -58,12 +58,45 @@ Qualquer dúvida, é só responder esta mensagem. Obrigado!` },
     livre: { nome: "Outro aviso (texto livre)", texto: `${ASSINA}
 
 ` },
+    audiencia_intimacao: { nome: "Audiência marcada (ao chegar a intimação)", aud: 1, texto: `${ASSINA}
+
+Foi marcada a *audiência* do seu processo[[ ({tipo_audiencia})]]:
+📅 {quando}
+[[📍 {local}]]
+[[💻 Por videoconferência. Link: {link}]]
+
+Vamos lembrar você uma semana antes e na véspera. Anote na agenda: é muito importante comparecer, porque a falta pode prejudicar o seu processo. Se houver testemunhas, combine com elas desde já.
+
+Por favor, responda esta mensagem confirmando que recebeu. Obrigado!` },
+    audiencia_semana: { nome: "Audiência daqui a uma semana", aud: 1, texto: `${ASSINA}
+
+Lembrete: a *audiência* do seu processo é {faltam}[[ ({tipo_audiencia})]]:
+📅 {quando}
+[[📍 {local}]]
+[[💻 Por videoconferência. Link: {link}]]
+
+Separe um documento com foto e, se houver testemunhas, confirme com elas. Qualquer dúvida ou imprevisto, fale com a gente.
+
+Por favor, responda confirmando que recebeu. Obrigado!` },
+    audiencia_vespera: { nome: "Audiência amanhã (véspera)", aud: 1, texto: `${ASSINA}
+
+Lembrete: a sua *audiência* é {amanha}[[ ({tipo_audiencia})]]:
+📅 {quando}
+[[📍 {local} – chegue com 30 minutos de antecedência.]]
+[[💻 Por videoconferência. Link: {link} – entre 15 minutos antes, em lugar silencioso, com o celular carregado.]]
+
+Leve documento com foto. Se tiver algum imprevisto, avise-nos o quanto antes.
+
+Contamos com você. Obrigado!` },
   };
-  const TIPOS = Object.keys(MODELOS);
+  const TIPOS = Object.keys(MODELOS).filter(k => !MODELOS[k].aud);
+  const TIPOS_AUD = Object.keys(MODELOS).filter(k => MODELOS[k].aud);
+  const TODOS = Object.keys(MODELOS);
   const VARS = [["nome", "primeiro nome do cliente"], ["cliente", "nome completo do cliente"], ["atendente", "quem está enviando"],
     ["quando", "dia e horário da perícia/avaliação"], ["local", "local da perícia/avaliação"], ["documentos", "lista do que falta (um por linha)"],
     ["prazo", "prazo do INSS"], ["ate", "data para o cliente entregar (5 dias antes do prazo)"], ["beneficio", "benefício pedido"],
-    ["protocolo", "protocolo do INSS"], ["escritorio", "“no nosso escritório de (cidade)”"]];
+    ["protocolo", "protocolo do INSS"], ["escritorio", "“no nosso escritório de (cidade)”"],
+    ["tipo_audiencia", "tipo da audiência"], ["link", "link da videoconferência"], ["amanha", "“amanhã” ou o dia da semana"], ["faltam", "“daqui a uma semana” ou “daqui a N dias”"]];
 
   /* ---------------- datas e nomes ---------------- */
   const isoLocal = d => `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, "0")}-${String(d.getDate()).padStart(2, "0")}`;
@@ -216,11 +249,104 @@ Qualquer dúvida, é só responder esta mensagem. Obrigado!` },
     });
   }
 
+  /* ---------------- audiências: lembrete na intimação, uma semana antes e na véspera ---------------- */
+  const diaUtil = s => { const w = dObj(s).getDay(); return w >= 1 && w <= 5; };
+  const vesperaDe = s => { let d = somaDias(s, -1); while (!diaUtil(d)) d = somaDias(d, -1); return d; };   // dia útil anterior
+  const ORDEM_M = ["intimacao", "semana", "vespera"];
+  /* Qual lembrete vale agora para a audiência (o mais adiantado já devido) e se já foi dado. */
+  function momentoAud(a) {
+    const h = hoje();
+    if (!a.data || a.data < h) return null;
+    const m = a.data === h || h >= vesperaDe(a.data) ? "vespera" : h >= somaDias(a.data, -7) ? "semana" : "intimacao";
+    // semana: vale qualquer aviso dado a partir de 8 dias antes (a intimação chegou em cima da hora); véspera: só o da véspera
+    const vale = x => m === "semana" ? String(x.em).slice(0, 10) >= somaDias(a.data, -8) : ORDEM_M.indexOf(x.momento) >= ORDEM_M.indexOf(m);
+    const feito = (a.avisos || []).filter(vale).sort((x, y) => String(y.em).localeCompare(x.em))[0] || null;
+    const proximo = m === "intimacao" ? somaDias(a.data, -7) : m === "semana" ? vesperaDe(a.data) : "";
+    return { m, aviso: feito, proximo };
+  }
+  function listaAud(auds) {
+    return (auds || []).map(a => ({ a, ...momentoAud(a) })).filter(x => x.m);
+  }
+  /* o = { aud, momento, eu, modelos, modal, fechar, toast, api, nomePessoa, depois } */
+  function abrirAudiencia(o) {
+    const a = o.aud, $ = s => document.querySelector(s);
+    let tipo = "audiencia_" + (o.momento || (momentoAud(a) || {}).m || "intimacao"), editado = false;
+    o.modal(`<div class="row" style="justify-content:space-between;align-items:flex-start"><div><h2 style="margin-bottom:2px">Lembrete de audiência: ${esc(a.cliente)}</h2>
+        <div class="muted">${esc([a.proc ? "processo " + a.proc : "", a.tipo, dataLonga(a.data) + (a.hora ? " às " + a.hora : ""), a.modalidade].filter(Boolean).join(" · "))}</div></div><span class="tag">WhatsApp</span></div>
+      ${(a.avisos || []).length ? `<div class="recado" style="margin-top:8px">${a.avisos.map(x => `✓ ${esc(MODELOS["audiencia_" + x.momento].nome)}: ${esc(o.nomePessoa ? o.nomePessoa(x.u) : "")} em ${quando(x.em)}`).join("<br>")}</div>` : ""}
+      <div class="g2"><div><label class="f">Lembrete</label><select id="avTipo">${TIPOS_AUD.map(k => `<option value="${k}" ${k === tipo ? "selected" : ""}>${esc(MODELOS[k].nome)}</option>`).join("")}</select></div>
+        <div><label class="f">Telefone / WhatsApp do cliente</label><input type="text" inputmode="tel" id="avTel" value="${esc(a.telefone || "")}" placeholder="(47) 9 9999-9999"><div class="muted" id="avTelFonte" style="font-size:13px"></div></div></div>
+      <label class="f">Mensagem <span class="muted" style="font-weight:400">(confira e ajuste antes de enviar)</span></label>
+      <textarea id="avMsg" style="min-height:250px;font-family:inherit"></textarea>
+      <p class="muted" style="font-size:13px;margin:8px 0 0">Para mudar dia, horário, local ou link, use “Editar audiência”. O THANOS não envia nada sozinho.</p>
+      <div class="acts"><button class="btn" data-fechar>Fechar</button>${o.editar ? `<button class="btn" id="avEditar">Editar audiência</button>` : ""}<button class="btn" id="avCopiar">Copiar texto</button>
+        <a class="btn" id="avWa" target="_blank" rel="noopener">Abrir no WhatsApp</a><button class="btn primary" id="avOk">Marcar como avisado</button></div>`, () => {
+      const valores = () => ({ nome: primeiroNome(a.cliente), cliente: a.cliente, atendente: primeiroNome(o.eu.nome) || o.eu.nome,
+        quando: dataLonga(a.data) + (a.hora ? `, às ${a.hora.replace(":", "h")}` : ""), local: a.modalidade === "Videoconferência" ? "" : a.local,
+        link: a.modalidade === "Presencial" ? "" : a.link, tipo_audiencia: a.tipo, processo: a.proc,
+        faltam: (n => n === 7 ? "daqui a uma semana" : n === 1 ? "amanhã" : `daqui a ${n} dias`)(Math.round((dObj(a.data) - dObj(hoje())) / 864e5)),
+        amanha: a.data === somaDias(hoje(), 1) ? "amanhã" : a.data === hoje() ? "hoje" : dataLonga(a.data).replace(/^(\S+).*/, "na $1") });
+      const atualizaWa = () => { const w = $("#avWa"), l = waLink($("#avTel").value, $("#avMsg").value);
+        if (l) { w.href = l; w.style.opacity = ""; } else { w.removeAttribute("href"); w.style.opacity = ".5"; } };
+      const refazer = () => { $("#avMsg").value = montar(textoModelo(tipo, o.modelos), valores()); editado = false; atualizaWa(); };
+      refazer();
+      $("#avTipo").onchange = () => { tipo = $("#avTipo").value; refazer(); };
+      $("#avMsg").oninput = () => { editado = true; atualizaWa(); };
+      $("#avTel").oninput = atualizaWa;
+      if (o.editar) $("#avEditar").onclick = () => o.editar(a);
+      if (!String(a.telefone || "").replace(/\D/g, "")) {
+        $("#avTelFonte").textContent = "Procurando o telefone…";
+        o.api("GET", `/audiencias/${a.id}/telefone`).then(r => {
+          if (r.telefone && !$("#avTel").value) { $("#avTel").value = r.telefone; atualizaWa(); }
+          $("#avTelFonte").textContent = r.telefone ? `Achado ${({ agenda: "no atendimento da agenda", ficha: "na ficha do cliente", caso: "no caso do Meu Painel" })[r.fonte] || ""}: confira.` : "Telefone não encontrado: digite e ele fica guardado.";
+        }).catch(() => { $("#avTelFonte").textContent = ""; });
+      }
+      $("#avWa").onclick = e => { if (!$("#avWa").href) { e.preventDefault(); o.toast("Informe o telefone do cliente", true); return; } $("#avOk").textContent = "Já enviei: marcar como avisado"; };
+      $("#avCopiar").onclick = async () => { const t = $("#avMsg");
+        try { await navigator.clipboard.writeText(t.value); o.toast("Texto copiado"); } catch (_) { t.select(); try { document.execCommand("copy"); o.toast("Texto copiado"); } catch (__) { o.toast("Selecione o texto e copie (Ctrl+C)", true); } } };
+      $("#avOk").onclick = async () => {
+        try { await o.api("POST", `/audiencias/${a.id}/avisos`, { momento: tipo.replace("audiencia_", ""), telefone: $("#avTel").value });
+          o.fechar(); o.toast("Marcado: cliente avisado"); if (o.depois) await o.depois(); } catch (e) { o.toast(e.message, true); }
+      };
+    });
+  }
+  /* cadastro / confirmação de audiência. pre = dados (da intimação detectada ou da audiência a editar) */
+  function formAudiencia(o) {
+    const a = o.pre || {}, $ = s => document.querySelector(s), ed = !!a.id;
+    const casos = (o.casos || []).filter(c => c.etapa !== "encerrado").sort((x, y) => x.cliente.localeCompare(y.cliente, "pt-BR"));
+    o.modal(`<h2>${ed ? "Editar audiência" : a.prazoItem ? "Confirmar audiência da intimação" : "Nova audiência"}</h2>
+      ${a.texto ? `<div class="recado" style="font-size:13.5px"><b>Intimação:</b> ${esc(a.texto)}</div>${a.data ? "" : `<p class="muted">Não achei a data no texto da intimação: confira no processo e preencha.</p>`}` : ""}
+      <div class="g3"><div><label class="f">Cliente *</label><input type="text" id="auCli" value="${esc(a.cliente || "")}"></div>
+        <div><label class="f">Processo</label><input type="text" id="auProc" value="${esc(a.proc || "")}"></div>
+        <div><label class="f">CPF</label><input type="text" id="auCpf" value="${esc(a.cpf || "")}"></div></div>
+      <div class="g3"><div><label class="f">Dia *</label><input type="date" id="auData" value="${esc(a.data || "")}"></div>
+        <div><label class="f">Horário</label><input type="time" id="auHora" step="300" value="${esc(a.hora || "")}"></div>
+        <div><label class="f">Tipo</label><input type="text" id="auTipo" list="auTipos" value="${esc(a.tipo || "")}" placeholder="Ex.: Instrução e julgamento"></div></div>
+      <datalist id="auTipos">${["Instrução e julgamento", "Conciliação", "Instrução", "Justificação administrativa"].map(t => `<option value="${t}">`).join("")}</datalist>
+      <div class="g3"><div><label class="f">Modalidade</label><select id="auMod">${["Presencial", "Videoconferência", "Híbrida"].map(m => `<option ${m === (a.modalidade || "Presencial") ? "selected" : ""}>${m}</option>`).join("")}</select></div>
+        <div><label class="f">Local</label><input type="text" id="auLocal" value="${esc(a.local || "")}" placeholder="Ex.: Vara Federal de Blumenau, sala 2"></div>
+        <div><label class="f">Link da videoconferência</label><input type="text" id="auLink" value="${esc(a.link || "")}" placeholder="https://…"></div></div>
+      <div class="g2"><div><label class="f">Telefone / WhatsApp do cliente</label><input type="text" inputmode="tel" id="auTel" value="${esc(a.telefone || "")}" placeholder="se ficar vazio, o THANOS procura no caso e na ficha"></div>
+        <div><label class="f">Caso no Meu Painel</label><select id="auCaso"><option value="">— achar pelo número do processo —</option>${casos.map(c => `<option value="${esc(c.id)}" ${c.id === a.caso ? "selected" : ""}>${esc(c.cliente)}${c.servico ? " — " + esc(c.servico) : ""}</option>`).join("")}</select></div></div>
+      ${ed && a.data ? `<p class="muted" style="font-size:13px">Se mudar o dia (audiência remarcada), os lembretes recomeçam.</p>` : ""}
+      <div class="acts">${ed ? `<button class="btn perigo" id="auCanc">Audiência cancelada</button>` : ""}<button class="btn" data-fechar>Fechar</button><button class="btn primary" id="auOk">${ed ? "Salvar" : "Salvar e preparar o 1º aviso"}</button></div>`, () => {
+      const g = s => $(s).value;
+      $("#auOk").onclick = async () => {
+        const d = { cliente: g("#auCli"), proc: g("#auProc"), cpf: g("#auCpf"), data: g("#auData"), hora: g("#auHora"), tipo: g("#auTipo"), modalidade: g("#auMod"),
+          local: g("#auLocal"), link: g("#auLink"), telefone: g("#auTel"), caso: g("#auCaso"), prazoItem: a.prazoItem || "" };
+        try { const r = await o.api(ed ? "PATCH" : "POST", ed ? `/audiencias/${a.id}` : "/audiencias", d);
+          o.toast(ed ? "Audiência salva" : "Audiência registrada"); if (o.depois) await o.depois(); if (!ed && o.aoCriar) o.aoCriar(r); else o.fechar();
+        } catch (e) { o.toast(e.message, true); }
+      };
+      if (ed) $("#auCanc").onclick = async () => { try { await o.api("PATCH", `/audiencias/${a.id}`, { cancelar: true }); o.fechar(); o.toast("Audiência marcada como cancelada"); if (o.depois) await o.depois(); } catch (e) { o.toast(e.message, true); } };
+    });
+  }
+
   /* ---------------- textos dos modelos (Configurar, só a gestão) ---------------- */
   function telaModelos(custom) {
     return `<p class="muted">Textos que aparecem prontos na hora de avisar o cliente. Use as variáveis abaixo; um trecho entre <b>[[</b> e <b>]]</b> some quando falta a informação dele (ex.: o local da perícia). Apague todo o texto e salve para voltar ao padrão.</p>
       <div class="muted" style="font-size:13px;margin-bottom:10px">${VARS.map(([k, d]) => `<code>{${k}}</code> ${esc(d)}`).join(" · ")}</div>
-      ${TIPOS.map(k => `<label class="f">${esc(MODELOS[k].nome)}${custom && custom[k] ? ` <span class="tag">alterado</span>` : ""}</label>
+      ${TODOS.map(k => `<label class="f">${esc(MODELOS[k].nome)}${custom && custom[k] ? ` <span class="tag">alterado</span>` : ""}</label>
         <textarea data-avmod="${k}" style="min-height:${k === "livre" ? 70 : 200}px">${esc(textoModelo(k, custom))}</textarea>`).join("")}`;
   }
   function lerModelos() {
@@ -230,5 +356,5 @@ Qualquer dúvida, é só responder esta mensagem. Obrigado!` },
   }
 
   window.AVISOS = { MODELOS, TIPOS, montar, lista, abrir, waLink, numeroWa, dataEntrega, listaDocs, primeiroNome,
-    avisoDoItem, avisoDoPedido, avisoDocs, telaModelos, lerModelos, TIPO_ITEM };
+    avisoDoItem, avisoDoPedido, avisoDocs, telaModelos, lerModelos, TIPO_ITEM, momentoAud, listaAud, abrirAudiencia, formAudiencia, vesperaDe };
 })();
