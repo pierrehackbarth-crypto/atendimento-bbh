@@ -9,6 +9,7 @@ Fichas só entram se não existirem ou se a versão do arquivo for mais nova; na
 import gzip, json
 from .models import StoreDoc
 from .ficha_api import _bump
+from . import segredos
 
 
 def _load(path):
@@ -18,6 +19,8 @@ def _load(path):
 
 
 def _put(db, col, doc_id, data, only_if_newer=False):
+    if col in segredos.COLECOES:   # senha do gov.br de backups antigos entra criptografada
+        data, _ = segredos.proteger(data, db)
     r = db.get(StoreDoc, (col, doc_id))
     if r and only_if_newer and (r.data.get("updatedAt") or 0) >= (data.get("updatedAt") or 0):
         return False

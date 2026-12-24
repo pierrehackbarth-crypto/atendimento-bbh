@@ -104,6 +104,7 @@ input[type=text],input[type=date],input[type=number],input[type=email],input[typ
 textarea{resize:vertical;min-height:70px}
 textarea.big{min-height:160px}
 .mono{font-family:var(--f-mono)}
+.segredo{display:flex;gap:6px;align-items:center}.segredo input{flex:1;min-width:0}
 .sn{display:inline-flex;border:1px solid var(--line);border-radius:5px;overflow:hidden;width:max-content}
 .sn button{border:0;background:var(--soft);padding:6px 14px;cursor:pointer}
 .sn button+button{border-left:1px solid var(--line)}
@@ -366,7 +367,7 @@ const SECTIONS=[
   {k:"benefAtual",l:"Qual benefício e valor",w:"w4",show:["recebeBenef","Sim"]},
   {k:"cnis",l:"CNIS / extrato previdenciário obtido?",t:"sn"},
   {k:"acessoMeuInss",l:"Cliente tem acesso ao Meu INSS (gov.br)?",t:"sn"},
-  {k:"senhaGovbr",l:"Senha do gov.br",mono:1,secret:1,show:["acessoMeuInss","Sim"],note:"Fica só na ficha; não sai no texto copiado nem nos documentos"}
+  {k:"senhaGovbr",l:"Senha do gov.br",mono:1,secret:1,show:["acessoMeuInss","Sim"],note:"Gravada criptografada; não sai no texto copiado nem nos documentos. Cada \"Mostrar\" fica na Auditoria"}
  ]},
  /* ---- pedidos específicos ---- */
  {id:"atc",drop:"simul",t:"Aposentadoria por tempo de contribuição",spec:"atc",f:[
@@ -1036,7 +1037,9 @@ function fieldHTML(f){
     arr.map((r,i)=>`<tr>${f.cols.map(c=>`<td>${c.t==="select"?`<select data-row="${f.k}" data-i="${i}" data-c="${c.k}" aria-label="${esc(c.l)}"><option value=""></option>${c.o.map(o=>`<option${o===r[c.k]?" selected":""}>${esc(o)}</option>`).join("")}</select>`:`<input type="${c.t||"text"}" data-row="${f.k}" data-i="${i}" data-c="${c.k}" value="${esc(r[c.k]||"")}" aria-label="${esc(c.l)}">`}</td>`).join("")}<td><button type="button" class="rm" data-rm="${f.k}" data-i="${i}" title="Remover linha" aria-label="Remover linha">×</button></td></tr>`).join("")
    }</tbody></table></div><div><button type="button" class="btn add" data-add="${f.k}">+ Adicionar período</button></div>`;
    return`<div class="f full" data-fk="${f.k}"${hid}><span class="lb">${esc(f.l)}</span>${inner}</div>`}
-  default:inner=`<input id="${id}" type="${f.t||"text"}" data-k="${f.k}" value="${esc(v)}" class="${f.mono?"mono":""}" placeholder="${esc(f.ph||"")}"${f.mask?` data-mask="${f.mask}"`:""}${f.secret?' autocomplete="off" spellcheck="false"':""}${f.t==="number"?' step="any" inputmode="decimal"':""}>`;
+  default:if(f.secret){const enc=typeof v==="string"&&v.startsWith("cripto:v1:");/* senha do gov.br: vem do servidor criptografada; "Mostrar" pede a senha aberta (fica na Auditoria) */
+   inner=`<div class="segredo"><input id="${id}" type="password" data-k="${f.k}" data-segredo="${enc?1:0}" value="${enc?"":esc(v)}" class="mono" placeholder="${enc?"•••••••• (senha gravada)":""}" autocomplete="new-password" spellcheck="false"><button type="button" class="btn" data-mostrar="${f.k}">Mostrar</button></div>`;break}
+   inner=`<input id="${id}" type="${f.t||"text"}" data-k="${f.k}" value="${esc(v)}" class="${f.mono?"mono":""}" placeholder="${esc(f.ph||"")}"${f.mask?` data-mask="${f.mask}"`:""}${f.secret?' autocomplete="off" spellcheck="false"':""}${f.t==="number"?' step="any" inputmode="decimal"':""}>`;
  }
  const lab=(f.t==="sn"||f.t==="seg"||f.t==="checks")?`<span class="lb">${esc(f.l)}</span>`:`<label for="${id}">${esc(f.l)}</label>`;
  return`<div class="f${w}" data-fk="${f.k}"${hid}>${lab}${inner}${f.note?`<span class="note">${esc(f.note)}</span>`:""}</div>`;
@@ -1214,7 +1217,7 @@ function onChange(){updateCalcs();renderAlerts();const w=$(".who");if(w){w.query
 const A=$("#editorArea");
 A.addEventListener("change",e=>{const t=e.target;marcaCpf(t,true);if(!t.files||!t.files.length)return;if(t.id==="in_transc"){importarTranscricao([...t.files]);return}if(t.id==="in_outro"){uploadAnexos([...t.files],"outro");return}if(t.dataset.tipo&&t.id.startsWith("in_"))readDocs(t.dataset.tipo,t.files)});
 A.addEventListener("input",e=>{const t=e.target;if(t.type==="file"||t.dataset.pf!==undefined||t.dataset.pr!==undefined)return;
- if(t.dataset.k){if(t.dataset.mask){const p=t.value;t.value=mask(t.dataset.mask,p)}cur.d[t.dataset.k]=t.value;marcaCpf(t,false);if(t.dataset.k==="cpf"){if(t.value.replace(/\D/g,"").length===11)cliBuscarCpf(false);else cliLast=""}
+ if(t.dataset.k){if(t.dataset.segredo==="1")t.dataset.segredo="0";if(t.dataset.mask){const p=t.value;t.value=mask(t.dataset.mask,p)}cur.d[t.dataset.k]=t.value;marcaCpf(t,false);if(t.dataset.k==="cpf"){if(t.value.replace(/\D/g,"").length===11)cliBuscarCpf(false);else cliLast=""}
   if(t.dataset.k==="rep_cpf"){if(t.value.replace(/\D/g,"").length===11)repBuscar();else repLast=""}
   if(t.dataset.k==="rep_parentesco"||t.dataset.k==="rep_nome")repPais();
   if(t.dataset.k==="nome"){clearTimeout(nomTimer);const v=t.value;nomTimer=setTimeout(()=>cliSugerir(v),250)}
@@ -1225,6 +1228,7 @@ A.addEventListener("input",e=>{const t=e.target;if(t.type==="file"||t.dataset.pf
 });
 A.addEventListener("keydown",e=>{const h=e.target.closest&&e.target.closest(".sec>header[data-sec]");if(h&&e.target===h&&(e.key==="Enter"||e.key===" ")){e.preventDefault();setSec(h.dataset.sec,!secAberta[h.dataset.sec])}});
 A.addEventListener("click",e=>{
+ const mo=e.target.closest("[data-mostrar]");if(mo){mostrarSegredo(mo);return}
  const hs=e.target.closest(".sec>header[data-sec]");if(hs){setSec(hs.dataset.sec,!secAberta[hs.dataset.sec]);return}
  const td=e.target.closest("[data-todas]");if(td){e.preventDefault();const ab=td.dataset.todas==="1";A.querySelectorAll(".sec>header[data-sec]").forEach(h=>setSec(h.dataset.sec,ab));return}
  const g=e.target.closest("[data-goto]");if(g){e.preventDefault();if(g.dataset.goto!=="area")setSec(g.dataset.goto,true);const s=$("#sec_"+g.dataset.goto);if(s)s.scrollIntoView({behavior:matchMedia("(prefers-reduced-motion:reduce)").matches?"auto":"smooth",block:"start"});return}
@@ -1236,6 +1240,13 @@ A.addEventListener("click",e=>{
  const ad=e.target.closest("[data-add]");if(ad){const k=ad.dataset.add;cur.d[k]=[...(cur.d[k]||[]),{}];rerenderKeep();onChange();return}
  const rm=e.target.closest("[data-rm]");if(rm){const k=rm.dataset.rm;const arr=[...(cur.d[k]||[])];arr.splice(+rm.dataset.i,1);cur.d[k]=arr;rerenderKeep();onChange();return}
 });
+let segredosCap=null;
+async function mostrarSegredo(b){const inp=$("#f_"+b.dataset.mostrar);if(!inp)return;
+ if(inp.type==="text"){inp.type="password";if(inp.dataset.segredo==="1")inp.value="";b.textContent="Mostrar";return}
+ if(inp.dataset.segredo==="1"&&!inp.value){
+  if(!segredosCap||!curId){toast("Não foi possível abrir a senha aqui.");return}
+  b.disabled=true;try{inp.value=await segredosCap.mostrar("fichas",curId,b.dataset.mostrar)}catch(err){toast((err&&err.message)||"Não foi possível abrir a senha");return}finally{b.disabled=false}}
+ inp.type="text";b.textContent="Ocultar"}
 function rerenderKeep(){const y=A.scrollTop;renderEditor();A.scrollTop=y}
 document.addEventListener("click",e=>{
  const id=e.target.id;
@@ -2153,6 +2164,7 @@ window.addEventListener("beforeunload",e=>{if(dirty){e.preventDefault();e.return
  try{usr=await c.use("user");myId=usr?await usr.id():null;if(myId)await carregarNomes([myId])}catch(_){usr=null;myId=null}
  if(cur&&!cur.criadoPor&&!curId){cur.criadoPor=myId;if(!cur.d.atendenteId)cur.d.atendenteId=myId}
  try{mcp=await c.use("mcp")}catch(_){mcp=null}
+ try{segredosCap=await c.use("segredos")}catch(_){segredosCap=null}
  samplerOrig=sampler;
  try{souDono=usr?await usr.isOwner():false}catch(_){souDono=false}
  if(db&&myId){

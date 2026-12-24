@@ -12,6 +12,7 @@ def env(tmp_path, monkeypatch):
     monkeypatch.setenv("PAINEL_DIR", str(tmp_path / "painel"))
     monkeypatch.setenv("STORAGE_ENCRYPTION_KEY", Fernet.generate_key().decode())
     monkeypatch.setenv("OPENAI_FAKE", "true")
+    monkeypatch.setenv("GOVBR_KEY_FILE", str(tmp_path / "chaves" / "govbr.key"))
     monkeypatch.setenv("SESSION_COOKIE_SECURE", "false")
     monkeypatch.setenv("RUN_WORKER_IN_PROCESS", "false")
     monkeypatch.setenv("MAX_ATTACHMENTS_PER_ATTENDANCE", "3")
@@ -20,8 +21,8 @@ def env(tmp_path, monkeypatch):
     get_settings.cache_clear()
     from app import protecao
     protecao.zerar()
-    from app import db as dbm, storage
-    dbm.reset_engine(); storage.reset()
+    from app import db as dbm, storage, segredos
+    dbm.reset_engine(); storage.reset(); segredos.reset()
     from app.db import Base, engine, SessionLocal
     from app import models
     Base.metadata.create_all(engine())
@@ -34,7 +35,7 @@ def env(tmp_path, monkeypatch):
     ids = {"a": a.id, "b": b.id, "client": c.id, "storage": str(tmp_path / "st")}
     s.close()
     yield ids
-    dbm.reset_engine(); get_settings.cache_clear()
+    dbm.reset_engine(); segredos.reset(); get_settings.cache_clear()
 
 
 def login(client, email, pw):
