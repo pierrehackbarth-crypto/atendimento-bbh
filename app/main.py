@@ -29,6 +29,7 @@ from .auditoria_api import router as auditoria_router
 from .peticoes_api import router as peticoes_router
 from .painel_api import router as painel_router, laco_email
 from .painel_agenda import router as painel_agenda_router
+from .painel_avisos import router as painel_avisos_router
 from .administrativo_api import router as administrativo_router
 
 
@@ -563,6 +564,7 @@ app.include_router(auditoria_router)
 app.include_router(peticoes_router)
 app.include_router(painel_router)
 app.include_router(painel_agenda_router)
+app.include_router(painel_avisos_router)
 app.include_router(administrativo_router)
 app.mount("/static", StaticFiles(directory=STATIC), name="static")
 

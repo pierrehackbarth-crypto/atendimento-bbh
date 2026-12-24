@@ -338,3 +338,8 @@ label.arq:focus-within{outline:2px solid var(--roxo3)}
 .mapa label{display:flex;flex-direction:column;gap:3px;font-size:13px;font-weight:700;color:var(--cinza)}
 .mapa select{min-height:36px;font-size:13.5px;padding:3px 8px}
 table.imp{font-size:13px}table.imp td{vertical-align:top}table.imp .st{margin-top:2px}
+/* avisos ao cliente pelo WhatsApp (24/12) */
+.lst1{display:block}
+.mini.avl{align-items:flex-start}
+.mini.avl>div:first-child{flex:1 1 380px}
+.mini.avl .st{margin-right:6px}

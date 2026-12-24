@@ -71,7 +71,7 @@ CIDADES_PADRAO = {  # passado pelo Dr Pierre em 16/12/2026; a gestora/o administ
     "Ituporanga": ["Maria Eduarda"],
 }
 GESTORES_PADRAO = ["Bruna"]
-TEXTO = {"cliente": 200, "cpf": 20, "cidade": 60, "servico": 200, "processo": 40, "obs": 4000, "protocolo": 30, "faltantes": 1000}
+TEXTO = {"cliente": 200, "cpf": 20, "cidade": 60, "servico": 200, "processo": 40, "obs": 4000, "protocolo": 30, "faltantes": 1000, "telefone": 40}
 # espécies que a Bruna usa na planilha de controle (a tela sugere; aceita outra)
 ESPECIES = ["Aposentadoria", "Aposentadoria especial", "Aposentadoria rural", "Auxílio-doença", "Auxílio-acidente", "BPC/LOAS",
             "Pensão por morte", "Revisão", "Acréscimo de 25%", "Reabertura", "Salário-maternidade"]
@@ -628,7 +628,7 @@ def estado(user=Depends(painel_user), db=Depends(get_db)):
         cids = set(minhas_cidades(user, cfg))
         peds = [p for p in pedidos.values() if g or p["caso"] in ids or p["cidade"] in cids or p.get("criadoPor") == user.id]
         e = email_cfg() if user.role == "admin" or g else {}
-        from . import painel_agenda as A
+        from . import painel_agenda as A, painel_avisos as AV
         casos = [{**c, "desde": desde(c)} for c in casos]
         return {
             "eu": {**_publico(user), "gestor": g, "admin": user.role == "admin", "cidades": sorted(cids),
@@ -643,6 +643,8 @@ def estado(user=Depends(painel_user), db=Depends(get_db)):
             "agenda": A.visiveis(L, user, cfg), "tiposAtendimento": A.TIPOS_AT, "backup": None,
             "fichasNovas": A.fichas_novas(L, user, cfg, db), "prazosJud": A.prazos_judiciais(user, casos),
             "inssSemCaso": L.estado.get("inss_sem_caso") or [],
+            "avisosModelos": L.estado.get("avisos_modelos") or {},
+            "audiencias": AV._visiveis_auds(L), "audDetectadas": AV.detectadas(L, user),
             "email": {"usuario": e.get("usuario", ""), "auto": bool(e.get("auto")), "minutos": e.get("minutos") or 20,
                       "ultimaBusca": e.get("ultimaBusca", ""), "ultimoErro": e.get("ultimoErro", ""), "vinculada": bool(e.get("senha"))} if (g or user.role == "admin") else None,
             "rev": L.estado["rev"],
@@ -671,7 +673,7 @@ async def novo_caso(request: Request, user=Depends(painel_user), db=Depends(get_
             raise HTTPException(400, "Etapa inválida")
         resp = _usuario_valido(db, d.get("resp"))
         cid = secrets.token_hex(8)
-        caso = {"id": cid, "cliente": cli, **{k: _texto(d.get(k), k) for k in ("cpf", "cidade", "servico", "processo", "obs", "faltantes")},
+        caso = {"id": cid, "cliente": cli, **{k: _texto(d.get(k), k) for k in ("cpf", "cidade", "servico", "processo", "obs", "faltantes", "telefone")},
                 **{k: d.get(k) if DIA_RX.match(str(d.get(k) or "")) else "" for k in ("aguardar", "protocoloEm")},
                 "etapa": etapa, "status": ETAPAS[etapa][1][0], "resp": resp, "criado": _agora(), "criadoPor": user.id,
                 "inss": {"protocolo": re.sub(r"\D", "", _texto(d.get("protocolo"), "protocolo"))} if d.get("protocolo") else {},
@@ -730,7 +732,7 @@ async def importar(request: Request, user=Depends(painel_user), db=Depends(get_d
             cid = secrets.token_hex(8)
             caso = {"id": cid, "cliente": cli, "servico": esp, "cpf": _texto(x.get("cpf"), "cpf"), "cidade": _texto(x.get("cidade"), "cidade"),
                     "processo": _texto(x.get("processo"), "processo"),
-                    "obs": _texto(x.get("obs"), "obs"), "faltantes": _texto(x.get("faltantes"), "faltantes"),
+                    "obs": _texto(x.get("obs"), "obs"), "faltantes": _texto(x.get("faltantes"), "faltantes"), "telefone": _texto(x.get("telefone"), "telefone"),
                     **{k: x.get(k) if DIA_RX.match(str(x.get(k) or "")) else "" for k in DATAS},
                     "etapa": et, "status": st, "resp": quem, "criado": _agora(), "criadoPor": user.id, "desde": _agora(), "check": {},
                     "inss": {"protocolo": prot} if prot else {}, "hist": [], "novidade": bool(quem and quem != user.id)}
@@ -755,7 +757,7 @@ async def editar_caso(cid: str, request: Request, user=Depends(painel_user), db=
         if not (g or caso.get("resp") == user.id):
             raise HTTPException(403, "O caso não está com você")
         mud = []
-        for k in ("cliente", "cpf", "cidade", "servico", "processo", "obs", "faltantes"):
+        for k in ("cliente", "cpf", "cidade", "servico", "processo", "obs", "faltantes", "telefone"):
             if k in d:
                 v = _texto(d[k], k)
                 if k == "cliente" and not v:

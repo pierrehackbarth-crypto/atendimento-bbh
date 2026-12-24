@@ -258,7 +258,8 @@
     const atencao = S.casos.filter(c => c.etapa !== "encerrado" && (g || c.resp === S.eu.id) && (vencido(c) || pertoDoPrazo(c))).length;
     const respondidos = meusPedidos().filter(p => p.status === "atendido" && !p.visto).length;
     const agHoje = meusHoje().filter(a => a.status === "agendado" || a.status === "a fazer").length;
-    const abas = [["hoje", "Hoje", 0], ["agenda", "Agenda", agHoje], ["minhas", "Minhas tarefas", m.length], ["pedidos", "Pedidos de documento", fila.length + respondidos]];
+    const nAv = avisosPend().length;
+    const abas = [["hoje", "Hoje", 0], ["agenda", "Agenda", agHoje], ["minhas", "Minhas tarefas", m.length], ["pedidos", "Pedidos de documento", fila.length + respondidos], ["avisos", "Avisos ao cliente", nAv]];
     if (g) abas.push(["distribuir", "Distribuir", dist.length + fichasNovas().length], ["fluxo", "Fluxo", 0], ["lista", "Planilha", 0], ["quadro", "Quadro", 0]);
     const abas2 = [["inss", "E-mails do INSS", (S.inssSemCaso || []).length]];
     if (g || S.eu.admin) abas2.push(["config", "Configurar", 0]);
@@ -277,6 +278,7 @@
       fichasNovas().length && [g ? "distribuir" : "hoje", "novo", pl(fichasNovas().length, "ficha nova do atendimento sem caso", "fichas novas do atendimento sem caso")],
       nInss && ["hoje", "", pl(nInss, "alerta do INSS", "alertas do INSS")],
       nLemb && ["hoje", "novo", pl(nLemb, "lembrete de WhatsApp para enviar", "lembretes de WhatsApp para enviar")],
+      nAv && ["avisos", "novo", pl(nAv, "cliente para avisar no WhatsApp (audiência, perícia, exigência ou documento)", "clientes para avisar no WhatsApp (audiência, perícia, exigência ou documento)")],
     ].filter(Boolean);
     const bt = (k, t, n) => `<button data-aba="${k}" class="${ABA === k ? "on" : ""}">${t}${n ? `<span class="n">${n}</span>` : ""}</button>`;
     $("#app").innerHTML = `<section class="hero"><div class="in"><div class="hl">
@@ -300,6 +302,7 @@
     else if (ABA === "distribuir") C.innerHTML = telaDistribuir();
     else if (ABA === "fluxo") C.innerHTML = telaFluxo();
     else if (ABA === "pedidos") C.innerHTML = telaPedidos();
+    else if (ABA === "avisos") C.innerHTML = telaAvisos();
     else if (ABA === "lista") C.innerHTML = telaLista();
     else if (ABA === "quadro") C.innerHTML = telaQuadro();
     else if (ABA === "inss") C.innerHTML = telaInss();
@@ -548,7 +551,8 @@
       <div class="muted">${esc(p.cidade)} · pedido por ${esc(primeiro(p.criadoPor))} em ${quando(p.em)}</div>
       <div class="docs">${esc(p.docs)}</div>
       ${p.resposta ? `<div class="recado"><b>${esc(primeiro(p.assumido))}:</b> ${esc(p.resposta)}</div>` : ""}
-      <div class="row">${bts}${caso ? ` <button class="btn sm" data-caso="${esc(caso.id)}">Abrir caso</button>` : ""}</div></div>`;
+      <div class="row">${bts}${caso ? ` <button class="btn sm" data-caso="${esc(caso.id)}">Abrir caso</button>` : ""}
+        ${caso && p.status === "pendente" && AV() ? (AV().avisoDoPedido(caso, p.id) ? ` <span class="tag ok">cliente avisado ✓</span>` : ` <button class="btn sm" data-avisar="${esc(caso.id)}" data-tipo="documentos" data-pedido="${esc(p.id)}">Avisar cliente no WhatsApp</button>`) : ""}</div></div>`;
   }
 
   function telaPedidos() {
@@ -559,6 +563,74 @@
       ${outros.length ? `<div class="grupo"><h2>Pendentes nas outras cidades</h2><div class="lst">${outros.map(p => pedido(p, "cidade")).join("")}</div></div>` : ""}
       <div class="grupo"><h2>Pedidos que você fez</h2>
         ${meusP.length ? `<div class="lst">${meusP.slice(0, 60).map(p => pedido(p, "meu")).join("")}</div>` : `<div class="vazio">Você ainda não pediu documentos.</div>`}</div>`;
+  }
+
+  /* ---------------- avisos ao cliente pelo WhatsApp (app/static/painel/avisos.js) ---------------- */
+  const AV = () => window.AVISOS;
+  const avisosTodos = () => AV() ? AV().lista(S.casos, S.pedidos) : [];
+  const audsTodas = () => AV() ? AV().listaAud(S.audiencias) : [];
+  const avisosPend = () => [...avisosTodos().filter(x => !x.aviso), ...audsTodas().filter(x => !x.aviso), ...(S.audDetectadas || [])];
+  let AVF = "pend";
+  function linhaAviso(x) {
+    const c = x.caso, a = x.aviso, n = x.dia ? diasAte(x.dia) : null;
+    const cor = { pericia: "anda", avaliacao: "ok", exigencia: "acao", documentos: "neutro" }[x.tipo] || "neutro";
+    return `<div class="mini avl" data-caso="${esc(c.id)}" tabindex="0"><div><span class="st" style="--st:${TOM[cor][0]};--sb:${TOM[cor][1]}">${esc(x.titulo)}</span>
+        <b>${esc(c.cliente)}</b><span class="muted"> · ${esc([c.servico, c.cidade].filter(Boolean).join(" · "))}</span>
+        <div class="muted" style="margin-top:2px">${x.dia ? `<b>${esc(dataLonga(x.dia))}${x.hora ? " às " + esc(x.hora) : ""}</b> (${n === 0 ? "hoje" : n === 1 ? "amanhã" : "em " + n + " dias"}) · ` : ""}${esc(String(x.detalhe || "").replace(/\s*\n\s*/g, " · ").slice(0, 160))}</div></div>
+      <div class="row">${a ? `<span class="tag ok">avisado ✓ ${esc(primeiro(a.u))} ${quando(a.em)}</span>` : x.antigo ? `<span class="tag">último aviso ${dataBR(x.antigo.em)}</span>` : ""}
+        ${c.telefone ? "" : `<span class="tag">sem telefone no caso</span>`}
+        <button class="btn sm ${a ? "" : "primary"}" data-avisar="${esc(c.id)}" data-tipo="${x.tipo}" data-item="${esc(x.item || "")}" data-pedido="${esc(x.pedido || "")}">${a ? "Avisar de novo" : "Preparar aviso"}</button></div></div>`;
+  }
+  function telaAvisos() {
+    if (!AV()) return `<div class="vazio">Não foi possível carregar os avisos. Recarregue a página.</div>`;
+    const todos = avisosTodos(), ordem = (a, b) => String(a.dia || "9").localeCompare(String(b.dia || "9")) || a.caso.cliente.localeCompare(b.caso.cliente, "pt-BR");
+    const ver = todos.filter(x => AVF === "pend" ? !x.aviso : !!x.aviso).sort(ordem);
+    const sec = (t, f, dica) => { const xs = ver.filter(f); return xs.length ? `<div class="grupo"><h2>${t} <span class="qt">${xs.length}</span></h2>${dica ? `<p class="muted" style="margin-top:-4px">${dica}</p>` : ""}<div class="lst1">${xs.slice(0, 300).map(linhaAviso).join("")}</div></div>` : ""; };
+    const auds = audsTodas(), det = S.audDetectadas || [];
+    const nF = todos.filter(x => x.aviso).length + auds.filter(x => x.aviso).length, nP = todos.length + auds.length - nF + det.length;
+    const MOM = { intimacao: "Avisar que foi marcada", semana: "Lembrete de 1 semana", vespera: "Lembrete da véspera" };
+    const audVer = auds.filter(x => AVF === "pend" ? !x.aviso : !!x.aviso);
+    const linhaAud = x => { const a = x.a, n = diasAte(a.data);
+      return `<div class="mini avl" data-aud="${esc(a.id)}" tabindex="0"><div><span class="st" style="--st:${TOM.erro[0]};--sb:${TOM.erro[1]}">Audiência · ${esc(MOM[x.m])}</span>
+        <b>${esc(a.cliente)}</b><span class="muted"> · ${esc([a.proc, a.tipo, a.modalidade].filter(Boolean).join(" · "))}</span>
+        <div class="muted" style="margin-top:2px"><b>${esc(dataLonga(a.data))}${a.hora ? " às " + esc(a.hora) : ""}</b> (${n === 0 ? "hoje" : n === 1 ? "amanhã" : "em " + n + " dias"})${a.local && a.modalidade !== "Videoconferência" ? " · " + esc(a.local) : ""}${x.proximo ? ` · próximo lembrete em ${dataBR(x.proximo)}` : ""}</div></div>
+        <div class="row">${x.aviso ? `<span class="tag ok">avisado ✓ ${esc(primeiro(x.aviso.u))} ${quando(x.aviso.em)}</span>` : ""}
+          <button class="btn sm ${x.aviso ? "" : "primary"}" data-avaud="${esc(a.id)}" data-m="${x.m}">${x.aviso ? "Avisar de novo" : "Preparar lembrete"}</button></div></div>`; };
+    const secAud = (audVer.length || (AVF === "pend" && det.length)) ? `<div class="grupo"><h2>Audiências <span class="qt">${audVer.length + (AVF === "pend" ? det.length : 0)}</span></h2>
+      <p class="muted" style="margin-top:-4px">Três lembretes: quando chega a intimação, uma semana antes e na véspera (dia útil anterior). Cada um aparece aqui no dia certo.</p>
+      ${AVF === "pend" && det.length ? `<div class="recado" style="margin-bottom:8px"><b>Intimações com audiência no Controle de Prazos</b> (confira a data e confirme para começar os lembretes)</div>${det.map(d => `<div class="mini avl"><div><span class="st" style="--st:${TOM.acao[0]};--sb:${TOM.acao[1]}">Intimação de audiência</span>
+        <b>${esc(d.cliente || "Cliente não informado")}</b><span class="muted"> · ${esc(d.proc)}</span><div class="muted" style="margin-top:2px">${d.data ? `<b>${esc(dataLonga(d.data))}${d.hora ? " às " + esc(d.hora) : ""}</b> (data lida na intimação) · ` : "data não encontrada no texto · "}${esc(d.texto.slice(0, 160))}</div></div>
+        <div class="row"><button class="btn sm primary" data-audconf="${esc(d.prazoItem)}">Confirmar audiência</button></div></div>`).join("")}` : ""}
+      <div class="lst1">${audVer.map(linhaAud).join("")}</div></div>` : "";
+    return `<div class="recado">Texto pronto para o WhatsApp: clique em <b>Preparar aviso</b>, confira a mensagem, abra o WhatsApp e envie. Depois marque como avisado. O THANOS não manda nada sozinho.</div>
+      <div class="filtro"><div class="seg"><button data-avf="pend" class="${AVF === "pend" ? "on" : ""}">A avisar (${nP})</button><button data-avf="feito" class="${AVF === "feito" ? "on" : ""}">Já avisados (${nF})</button></div>
+        <button class="btn sm" id="avAvulso">＋ Aviso para outro cliente</button><button class="btn sm" id="avNovaAud">＋ Audiência</button></div>
+      ${secAud + sec("Perícias e avaliações sociais marcadas", x => x.tipo === "pericia" || x.tipo === "avaliacao", "Do Processo Administrativo: itens de perícia médica e avaliação social com data a partir de hoje.")
+      + sec("Exigências do INSS", x => x.tipo === "exigencia", "Exigências em aberto, dentro do prazo, registradas no THANOS (as importadas da planilha antiga não entram).")
+      + sec("Documentos faltando", x => x.tipo === "documentos", "Pedidos de documento pendentes e casos com documentos faltantes no Administrativo.")
+      || `<div class="vazio">${AVF === "pend" ? "✓ Nenhum cliente para avisar agora." : "Nenhum aviso registrado nos últimos dias."}</div>`}`;
+  }
+  function formAviso(cid, tipo, item, pedido) {
+    const c = S.casos.find(x => x.id === cid); if (!c) return;
+    AV().abrir({ caso: c, tipo, item, pedido, pedidos: S.pedidos, eu: { id: S.eu.id, nome: nome(S.eu.id) }, modelos: S.avisosModelos || {},
+      modal, fechar, toast, api, nomePessoa: id => primeiro(id), depois: carregar });
+  }
+  const ctxAud = () => ({ eu: { id: S.eu.id, nome: nome(S.eu.id) }, modelos: S.avisosModelos || {}, modal, fechar, toast, api, nomePessoa: id => primeiro(id), depois: carregar, casos: S.casos });
+  function formAvisoAud(id, momento) {
+    const a = (S.audiencias || []).find(x => x.id === id); if (!a) return;
+    AV().abrirAudiencia({ ...ctxAud(), aud: a, momento, editar: x => formAud(x) });
+  }
+  function formAud(pre) {
+    AV().formAudiencia({ ...ctxAud(), pre, aoCriar: a => { const n = (S.audiencias || []).find(x => x.id === a.id) || a; AV().abrirAudiencia({ ...ctxAud(), aud: n, momento: "intimacao", editar: x => formAud(x) }); } });
+  }
+  function formAvisoAvulso() {
+    const cs = S.casos.filter(c => c.etapa !== "encerrado").sort((a, b) => a.cliente.localeCompare(b.cliente, "pt-BR"));
+    modal(`<h2>Aviso para qual cliente?</h2><label class="f">Cliente</label><input type="text" id="avBusca" list="avCasos" placeholder="Digite o nome">
+      <datalist id="avCasos">${cs.map(c => `<option value="${esc(c.cliente)}${c.servico ? " — " + esc(c.servico) : ""}">`).join("")}</datalist>
+      <div class="acts"><button class="btn" data-fechar>Cancelar</button><button class="btn primary" id="avIr">Continuar</button></div>`, () => {
+      $("#avIr").onclick = () => { const v = $("#avBusca").value, c = cs.find(x => v === x.cliente + (x.servico ? " — " + x.servico : "")) || cs.find(x => x.cliente === v);
+        if (!c) return toast("Escolha um cliente da lista", true); formAviso(c.id, "livre"); };
+    });
   }
 
   function telaQuadro() {
@@ -624,6 +696,8 @@
         <div id="cidades">${cfg.cidades.map((c, i) => cidadeHTML(c, i)).join("")}</div>
         <div class="row"><input type="text" id="novaCidade" placeholder="Nova cidade" style="max-width:260px"><button class="btn" id="addCidade">Adicionar cidade</button></div></div>
       <div class="acts" style="justify-content:flex-start"><button class="btn primary" id="salvarCfg">Salvar</button></div>
+      ${AV() ? `<div class="grupo sec"><h2>Textos dos avisos de WhatsApp</h2><div class="cid">${AV().telaModelos(S.avisosModelos)}
+        <div class="acts" style="justify-content:flex-start"><button class="btn primary" id="salvarAvisos">Salvar textos dos avisos</button></div></div></div>` : ""}
       ${S.eu.admin ? `<div class="grupo sec"><h2>Caixa de e-mail do INSS</h2><button class="btn" id="emailCfg">${S.email && S.email.vinculada ? "Alterar a caixa vinculada (" + esc(S.email.usuario) + ")" : "Vincular caixa de e-mail"}</button></div>` : ""}`;
   }
   const escalaHTML = e => `<div class="escl row"><select class="eU">${S.pessoas.map(p => `<option value="${esc(p.id)}" ${p.id === e.usuario ? "selected" : ""}>${esc(p.nome)}</option>`).join("")}</select>
@@ -680,6 +754,15 @@
     const lb = $("#lBusca"); if (lb) lb.oninput = () => { LST.q = lb.value; clearTimeout(lb.h); lb.h = setTimeout(() => { desenhar(); const n = $("#lBusca"); n.focus(); n.setSelectionRange(n.value.length, n.value.length); }, 300); };
     document.querySelectorAll(".stSel").forEach(sel => { sel.onclick = e => e.stopPropagation(); sel.onchange = () => mudarStatus(sel.dataset.id, sel.value); });
     document.querySelectorAll("[data-ped]").forEach(b => b.onclick = () => mexerPedido(b.dataset.ped, b.dataset.pa));
+    document.querySelectorAll("[data-avisar]").forEach(b => b.onclick = e => { e.stopPropagation(); formAviso(b.dataset.avisar, b.dataset.tipo, b.dataset.item, b.dataset.pedido); });
+    document.querySelectorAll("[data-avf]").forEach(b => b.onclick = () => { AVF = b.dataset.avf; desenhar(); });
+    const avv = $("#avAvulso"); if (avv) avv.onclick = formAvisoAvulso;
+    const ana = $("#avNovaAud"); if (ana) ana.onclick = () => formAud({});
+    document.querySelectorAll("[data-avaud]").forEach(b => b.onclick = e => { e.stopPropagation(); formAvisoAud(b.dataset.avaud, b.dataset.m); });
+    document.querySelectorAll(".mini[data-aud]").forEach(el => el.onclick = () => formAvisoAud(el.dataset.aud));
+    document.querySelectorAll("[data-audconf]").forEach(b => b.onclick = e => { e.stopPropagation(); formAud({ ...(S.audDetectadas || []).find(d => d.prazoItem === b.dataset.audconf) }); });
+    const avm = $("#salvarAvisos"); if (avm) avm.onclick = async () => {
+      try { await api("PUT", "/avisos/modelos", AV().lerModelos()); toast("Textos dos avisos salvos"); await carregar(); } catch (e) { toast(e.message, true); } };
     const fp = $("#fPessoa"); if (fp) fp.onchange = () => { FILTRO.pessoa = fp.value; desenhar(); };
     const fb = $("#fBusca"); if (fb) fb.oninput = () => { FILTRO.q = fb.value; clearTimeout(fb.h); fb.h = setTimeout(() => { desenhar(); const n = $("#fBusca"); n.focus(); n.setSelectionRange(n.value.length, n.value.length); }, 300); };
     const il = $("#inssLer"); if (il) il.onclick = lerInss;
@@ -799,6 +882,9 @@
     else if (h.a === "inss") t = `e-mail do INSS: ${esc(h.status)}${h.de !== h.para_status ? ` (status ${esc(h.de)} → ${esc(h.para_status)})` : ""}`;
     else if (h.a === "tarefa_exig") t = `exigência virou tarefa na agenda de ${esc(primeiro(h.para))}${h.prazo ? " (prazo " + dataBR(h.prazo) + ")" : ""}`;
     else if (h.a === "complemento") t = "lançou a prestação no Complemento Positivo";
+    else if (h.a === "aviso") t = `avisou o cliente no WhatsApp (${esc((((window.AVISOS || {}).MODELOS || {})[h.tipo] || {}).nome || h.tipo)})`;
+    else if (h.a === "aviso_desfeito") t = "desfez um “cliente avisado”";
+    else if (h.a === "audiencia") t = `registrou audiência para ${dataBR(h.data)}`;
     else t = esc(h.a);
     return `<div><b>${esc(quem)}</b> ${t} <i>${quando(h.t)}</i>${h.recado ? `<br><span class="muted">“${esc(h.recado)}”</span>` : ""}</div>`;
   }
@@ -826,8 +912,9 @@
       <div class="g3"><div><label class="f">Status nesta etapa</label><select id="cSt" ${pode ? "" : "disabled"}>${optStatus(c.etapa, c.status)}</select></div>
         <div><label class="f">Prazo</label><input type="date" id="cPrazo" value="${esc(c.prazo || "")}" ${pode ? "" : "disabled"}></div>
         <div><label class="f">Aguardar até</label><input type="date" id="cAg" value="${esc(c.aguardar || "")}" ${pode ? "" : "disabled"}></div></div>
-      <div class="g2"><div><label class="f">Documentos faltantes</label><input type="text" id="cFalt" value="${esc(c.faltantes || "")}" ${pode ? "" : "disabled"}></div>
-        <div><label class="f">Data do protocolo no INSS</label><input type="date" id="cProtEm" value="${esc(c.protocoloEm || "")}" ${pode ? "" : "disabled"}></div></div>
+      <div class="g3"><div><label class="f">Documentos faltantes</label><input type="text" id="cFalt" value="${esc(c.faltantes || "")}" ${pode ? "" : "disabled"}></div>
+        <div><label class="f">Data do protocolo no INSS</label><input type="date" id="cProtEm" value="${esc(c.protocoloEm || "")}" ${pode ? "" : "disabled"}></div>
+        <div><label class="f">Telefone / WhatsApp do cliente</label><input type="text" inputmode="tel" id="cTel" value="${esc(c.telefone || "")}" placeholder="(47) 9…" ${pode ? "" : "disabled"}></div></div>
       <label class="f">Observações</label><textarea id="cObs" style="min-height:50px" ${pode ? "" : "disabled"}>${esc(c.obs)}</textarea>
       ${inss.status ? `<div class="sec"><h3>INSS</h3><div class="inss"><b>${esc(inss.status)}</b> · ${esc(inss.servico || "")}<br><span class="muted">Protocolo ${esc(inss.protocolo)} · ${esc(inss.data || "")} · ${esc(inss.unidade || "")} · lido em ${quando(inss.em)}</span>${inss.despacho ? `<pre>${esc(inss.despacho)}</pre>` : ""}</div></div>` : ""}
       ${checklist(c.etapa).length ? `<div class="sec"><h3>Checklist de ${esc(e.nome)} <span class="qt">${checkFeito(c).join("/")}</span>${sla(c) ? ` <span class="tag ${sla(c).k}">${slaTxt(sla(c))}</span>` : ""}</h3>
@@ -839,10 +926,11 @@
         <div class="row" style="margin-top:8px"><button class="btn sm" id="cAg2">＋ Agendar atendimento</button></div></div>
       <div class="sec"><h3>Histórico</h3><div class="hist">${(c.hist || []).slice().reverse().map(linhaHist).join("")}</div></div>
       <div class="acts">${g ? `<button class="btn perigo" id="cExc">Excluir</button>` : ""}
+        ${AV() ? `<button class="btn" id="cAvisar">Avisar cliente (WhatsApp)</button>` : ""}
         ${pode ? `<button class="btn" id="cPed">Pedir documento</button><button class="btn" id="cSalvar">Salvar alterações</button><button class="btn primary" id="cEnc">Concluir e encaminhar</button>` : ""}</div>`, () => {
       const dados = () => ({ cliente: $("#cCli").value, cpf: $("#cCpf").value, cidade: $("#cCid").value, servico: $("#cServ").value, protocolo: $("#cProt").value,
         processo: $("#cProc").value, status: $("#cSt").value, prazo: $("#cPrazo").value, obs: $("#cObs").value,
-        aguardar: $("#cAg").value, faltantes: $("#cFalt").value, protocoloEm: $("#cProtEm").value,
+        aguardar: $("#cAg").value, faltantes: $("#cFalt").value, protocoloEm: $("#cProtEm").value, telefone: $("#cTel").value,
         ...(document.querySelector(".cChk") ? { check: [...document.querySelectorAll(".cChk")].map(x => x.checked) } : {}) });
       const salvar = async forcar => { const r = await api("PATCH", "/casos/" + id, { ...dados(), forcar }); if (r.autoMovido) toast(`Passo automático: o caso foi para ${r.autoMovido}, na fila da gestão`); return r; };
       if ($("#cSalvar")) $("#cSalvar").onclick = async () => {
@@ -852,6 +940,11 @@
       if ($("#cEnc")) $("#cEnc").onclick = async () => {
         if (!checkOk({ ...c, check: { ...(c.check || {}), [c.etapa]: [...document.querySelectorAll(".cChk")].map(x => x.checked) } }) && !g && c.etapa !== "distribuicao") return toast("Complete o checklist desta etapa antes de encaminhar", true);
         try { const r = await salvar(); await carregar(); if (r.autoMovido) fechar(); else formEncaminhar(id); } catch (e) { toast(e.message, true); } };
+      if ($("#cAvisar")) $("#cAvisar").onclick = async () => {
+        try { if (pode) { await salvar(); await carregar(); } } catch (e) { return toast(e.message, true); }
+        const ab = (S.casos.find(x => x.id === id) || c), it = (ab.exigencias || []).filter(e => !e.cumpridaEm && e.prazo >= hoje()).sort((a, b) => a.prazo.localeCompare(b.prazo))[0];
+        formAviso(id, it ? undefined : (ab.faltantes || pedidosDoCaso(id).some(p => p.status === "pendente") ? "documentos" : "livre"), it ? it.id : "", (pedidosDoCaso(id).find(p => p.status === "pendente") || {}).id || "");
+      };
       if ($("#cPed")) $("#cPed").onclick = async () => { try { await salvar(); await carregar(); formPedido(id); } catch (e) { toast(e.message, true); } };
       $("#cAg2").onclick = () => formAgenda({ tipo: "atendimento", caso: c.id, cliente: c.cliente, cidade: c.cidade, usuario: c.resp || S.eu.id, data: diaUtil(hoje()) ? hoje() : segundaDe(hoje()) });
       document.querySelectorAll("#modalCorpo [data-ag]").forEach(el => el.onclick = () => abrirAg(el.dataset.ag));
@@ -1061,7 +1154,8 @@
     x.status = lst.find(z => norm(z) === norm(st)) || (dataDe(v("status")) ? (x.aguardar = x.aguardar || dataDe(v("status")), "Aguardando data") : "") || statusDe(st)
       || (x.etapa === "administrativo" ? (x.protocoloEm || x.protocolo ? "Protocolado – em análise" : x.faltantes && !/^ok$/i.test(x.faltantes) ? "Faltam documentos" : x.aguardar ? "Aguardando data" : "A fazer") : "");
     if (/^ok$/i.test(x.faltantes)) x.faltantes = "";
-    x.obs = [nota && "Planilha: " + nota, s("telefone") && "Telefone: " + s("telefone"), s("obs"), st && !lst.includes(x.status) && norm(st) !== norm(x.status) ? "Status na planilha: " + st : ""].filter(Boolean).join(" · ");
+    x.telefone = s("telefone");
+    x.obs = [nota && "Planilha: " + nota, s("obs"), st && !lst.includes(x.status) && norm(st) !== norm(x.status) ? "Status na planilha: " + st : ""].filter(Boolean).join(" · ");
     return x;
   }
   function formImportar() {

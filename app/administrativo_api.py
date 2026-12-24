@@ -161,6 +161,7 @@ def estado(user=Depends(adm_user), db=Depends(get_db)):
             "especies": P.ESPECIES, "tiposExigencia": TIPOS_EXIG, "exigenciaDias": P.EXIGENCIA_DIAS, "pessoas": pessoas,
             "config": {"requerimentos": cfga.get("requerimentos") or [], "exigencias": cfga.get("exigencias") or [], "padrao": bool(cfga.get("padrao"))},
             "casos": casos, "saidos": saidos, "cumpridas": (L.estado.get("adm_cumpridas") or [])[-3000:], "inssSemCaso": L.estado.get("inss_sem_caso") or [],
+            "avisosModelos": L.estado.get("avisos_modelos") or {},
             "tramitacaoConectado": T.estado()["conectado"], "rev": L.estado["rev"],
         }
 
@@ -220,7 +221,7 @@ async def editar(cid: str, request: Request, user=Depends(adm_user), db=Depends(
         if not _pode_mexer(user, cfgp, cfga, caso):
             raise HTTPException(403, "Você não cuida deste caso")
         mud = []
-        for k in ("cliente", "cpf", "cidade", "servico", "obs", "faltantes"):
+        for k in ("cliente", "cpf", "cidade", "servico", "obs", "faltantes", "telefone"):
             if k in d:
                 v = P._texto(d[k], k)
                 if k == "cliente" and not v:
