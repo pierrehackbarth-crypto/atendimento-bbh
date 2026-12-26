@@ -30,6 +30,7 @@ from .peticoes_api import router as peticoes_router
 from .painel_api import router as painel_router, laco_email
 from .painel_agenda import router as painel_agenda_router
 from .administrativo_api import router as administrativo_router
+from .avisos import router as avisos_router
 
 
 logging.basicConfig(level=logging.INFO, format="%(asctime)s %(levelname)s %(name)s %(message)s")
@@ -68,6 +69,25 @@ app = FastAPI(title="THANOS – Atendimento (módulo vermelho) – Buss & Hackba
               openapi_url=None)
 
 
+# Scripts que entram em TODAS as telas dos módulos (antes do </body>): o sininho de avisos (canto superior direito).
+SCRIPTS_GLOBAIS = [
+    '<link rel="stylesheet" href="/static/thanos/sininho.css">',
+    '<script src="/static/thanos/sininho.js" defer></script>',
+]
+PAGINAS_GLOBAIS = {"/", "/atendimento", "/usuarios", "/ficha/", "/prazos/", "/financeiro/", "/financeiro/complemento/", "/peticoes/",
+                   "/painel/", "/administrativo/"}
+
+
+async def _com_scripts_globais(resp):
+    from fastapi.responses import Response
+    corpo = b"".join([c async for c in resp.body_iterator])
+    tags = "".join(SCRIPTS_GLOBAIS).encode()
+    i = corpo.lower().rfind(b"</body>")
+    corpo = corpo[:i] + tags + corpo[i:] if i >= 0 else corpo + tags
+    cab = {k: v for k, v in resp.headers.items() if k.lower() not in ("content-length", "etag", "last-modified")}
+    return Response(corpo, status_code=resp.status_code, headers=cab)
+
+
 @app.middleware("http")
 async def security_headers(request: Request, call_next):
     # a cópia crua da ficha (com dados do escritório) só sai por /ficha/, depois do login.
@@ -76,6 +96,9 @@ async def security_headers(request: Request, call_next):
     if _p.startswith("/static/ficha/") or _p == "/static/ficha":
         return JSONResponse({"detail": "Não encontrado"}, status_code=404)
     resp = await call_next(request)
+    if (request.method == "GET" and request.url.path in PAGINAS_GLOBAIS and resp.status_code == 200
+            and resp.headers.get("content-type", "").startswith("text/html")):
+        resp = await _com_scripts_globais(resp)
     if get_settings().session_cookie_secure:
         resp.headers["Strict-Transport-Security"] = "max-age=31536000"
     resp.headers["X-Content-Type-Options"] = "nosniff"
@@ -581,6 +604,7 @@ app.include_router(peticoes_router)
 app.include_router(painel_router)
 app.include_router(painel_agenda_router)
 app.include_router(administrativo_router)
+app.include_router(avisos_router)
 app.mount("/static", StaticFiles(directory=STATIC), name="static")
 
 

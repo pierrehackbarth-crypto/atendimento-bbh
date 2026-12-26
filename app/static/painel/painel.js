@@ -221,6 +221,8 @@
     CSRF = s.csrf || ""; $("#quem").textContent = s.usuario.nome;
     await carregar();
     ligarBusca();
+    const doAviso = new URLSearchParams(location.search).get("caso");  // vindo do sininho: abre o caso
+    if (doAviso) { history.replaceState(null, "", location.pathname + location.hash); abrirCaso(doAviso); }
     if (!window.PAINEL_API) setInterval(async () => {   // atualiza sozinho quando alguém mexe
       if (!$("#modal").hidden || document.activeElement && /INPUT|TEXTAREA|SELECT/.test(document.activeElement.tagName)) return;
       try { const r = await api("GET", "/rev"); if (r.rev !== REV) await carregar(); } catch (_) { /* sem rede: tenta de novo */ }

@@ -1804,6 +1804,13 @@ async function entrar(usuario){
   $("#auth").hidden = true;
   montarCabecalho();
   try { Store.initServer(await api("GET", "api/estado")); } catch(e) { toast(e.message); }
+  /* vindo do sininho (/prazos/?q=processo): mostra esse prazo, em qualquer data e situação */
+  const doAviso = new URLSearchParams(location.search).get("q");
+  if (doAviso) {
+    history.replaceState(null, "", location.pathname);
+    Object.assign(S.f, { per:"todos", eq:"all", resp:"all", st:"all", trib:"all", loc:"all", q: doAviso.slice(0, 60) });
+    $("#fQ").value = S.f.q; syncFilterUI(); render();
+  }
 }
 function montarCabecalho(){
   const u = S.usuario; const b = $("#userBox");
