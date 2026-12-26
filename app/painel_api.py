@@ -33,6 +33,7 @@ from .config import get_settings
 from .models import User
 from .security import get_db, current_user, optional_user
 from .permissions import has
+from . import avisos as AV
 
 router = APIRouter(prefix="/painel/api")
 FUSO = ZoneInfo("America/Sao_Paulo")
@@ -404,6 +405,12 @@ def aplicar_inss(L: Loja, u, itens: list, origem: str, quando: str | None = None
 
 
 def _aplicar_no_caso(caso, u, d, origem, quando=None):
+    resp_antes = caso.get("resp")
+    _aplicar_no_caso2(caso, u, d, origem, quando)
+    AV.caso_mudou(None, u, caso, resp_antes, f"INSS informou “{d.get('status') or 'status alterado'}”")
+
+
+def _aplicar_no_caso2(caso, u, d, origem, quando=None):
     inss = caso.setdefault("inss", {})
     for k in ("servico", "data", "unidade", "status", "despacho"):
         if d.get(k):
@@ -688,6 +695,7 @@ async def novo_caso(request: Request, user=Depends(painel_user), db=Depends(get_
             L.estado["agenda"][ag]["caso"] = cid
         L.gravar()
         L.registrar(user, "start", caso=cid, cliente=cli)
+        AV.caso_mudou(db, user, caso, None)
         return caso
 
 
@@ -754,6 +762,7 @@ async def editar_caso(cid: str, request: Request, user=Depends(painel_user), db=
         g = gestor(user, cfg)
         if not (g or caso.get("resp") == user.id):
             raise HTTPException(403, "O caso não está com você")
+        resp_antes = caso.get("resp")
         mud = []
         for k in ("cliente", "cpf", "cidade", "servico", "processo", "obs", "faltantes"):
             if k in d:
@@ -801,6 +810,7 @@ async def editar_caso(cid: str, request: Request, user=Depends(painel_user), db=
         if movido:
             L.registrar(user, "auto", caso=cid, cliente=caso.get("cliente"), para=caso["etapa"])
         L.gravar()
+        AV.caso_mudou(db, user, caso, resp_antes, AV.descrever(mud, caso))
         return {**caso, "autoMovido": movido} if movido else caso
 
 
@@ -845,6 +855,7 @@ async def encaminhar(cid: str, request: Request, user=Depends(painel_user), db=D
               etapa=etapa, deResp=de_resp, para=para, recado=rec)
         L.gravar()
         L.registrar(user, "encaminhar", caso=cid, cliente=caso.get("cliente"), de=de_etapa, para=etapa, resp=para)
+        AV.caso_mudou(db, user, caso, de_resp, f"passou para {ETAPAS[etapa][0]}" if etapa != de_etapa else "")
         return caso
 
 
@@ -890,6 +901,9 @@ async def pedir_documento(cid: str, request: Request, user=Depends(painel_user),
         _hist(caso, user, "pedido", cidade=cidade, recado=docs)
         L.gravar()
         L.registrar(user, "pedido", caso=cid, cliente=caso.get("cliente"), cidade=cidade)
+        da_cidade = next((c.get("usuarios") or [] for c in cfg.get("cidades") or [] if c["nome"] == cidade), [])
+        AV.avisar(da_cidade, user, "painel", f"{AV._primeiro(user)} pediu à cidade {cidade} documentos de {(caso.get('cliente') or '')[:80]}: {docs[:160]}",
+                  "/painel/?caso=" + cid)
         return p
 
 
@@ -935,6 +949,10 @@ async def mexer_pedido(pid: str, request: Request, user=Depends(painel_user), db
         L.gravar()
         if acao != "visto":
             L.registrar(user, "pedido_" + acao, caso=p["caso"], cliente=p.get("cliente"), cidade=p["cidade"])
+        if acao == "atendido":
+            AV.avisar([p.get("criadoPor"), (caso or {}).get("resp")], user, "painel",
+                      f"{AV._primeiro(user)} atendeu o pedido de documentos de {(p.get('cliente') or '')[:80]} ({p['cidade']})"
+                      + (f": {p['resposta'][:160]}" if p.get("resposta") else "."), "/painel/?caso=" + p["caso"])
         return p
 
 
