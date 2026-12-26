@@ -369,6 +369,22 @@
     return `<div>${quem} ${t}<br><i>${quando(h.t)}</i></div>`;
   }
 
+  /* aviso ao cliente pelo WhatsApp (app/static/painel/avisos.js, rotas do Meu Painel) */
+  async function apiPainel(metodo, url, corpo) {
+    if (window.ADM_API) return window.ADM_API(metodo, "/painel" + url, corpo);
+    const o = { method: metodo, credentials: "same-origin", headers: {} };
+    if (metodo !== "GET") o.headers["X-CSRF-Token"] = CSRF;
+    if (corpo !== undefined) { o.headers["Content-Type"] = "application/json"; o.body = JSON.stringify(corpo); }
+    const r = await fetch("/painel/api" + url, o);
+    const j = await r.json().catch(() => ({}));
+    if (!r.ok) throw new Error(typeof j.detail === "string" ? j.detail : ("Erro " + r.status));
+    return j;
+  }
+  function avisar(c, item, depois) {
+    window.AVISOS.abrir({ caso: c, item, eu: { id: S.eu.id, nome: S.eu.nome || "" }, modelos: S.avisosModelos || {},
+      modal, fechar, toast, api: apiPainel, nomePessoa: id => primeiro(id), depois });
+  }
+
   function abrirCaso(id) {
     const c = S.casos.find(x => x.id === id) || (S.saidos || []).find(x => x.id === id);
     if (!c) return;
@@ -396,7 +412,9 @@
         <div class="row">${noAdm ? `<label class="muted">Prazo final <input type="date" data-iprazo="${esc(e.id)}" value="${esc(e.prazo || "")}" style="width:auto;min-height:38px"></label>
           <button class="btn sm primary" data-cumprir="${esc(e.id)}">${e.tipo === "Exigência" || !e.tipo ? "Cumprida" : "Realizada"}</button>` : ""}
           ${S.eu.gravarTramitacao && noAdm && e.prazo && ((c.tram || {}).processo || (c.tram || {}).cliente) && !e.tramAtividade ? `<button class="btn sm" data-tprazo="${esc(e.id)}">Lançar no Tramitação</button>` : ""}
-          ${e.tramAtividade ? `<span class="tag ok">no Tramitação</span>` : ""}${e.ciencia ? `<span class="muted">ciência ${dataBR(e.ciencia)}</span>` : ""}</div></div>`).join("")}
+          ${e.tramAtividade ? `<span class="tag ok">no Tramitação</span>` : ""}${e.ciencia ? `<span class="muted">ciência ${dataBR(e.ciencia)}</span>` : ""}
+          ${window.AVISOS && noAdm ? (() => { const av = window.AVISOS.avisoDoItem(c, e.id); return `<button class="btn sm" data-avisar="${esc(e.id)}">${av ? "Avisar de novo" : "Avisar cliente no WhatsApp"}</button>${av ? `<span class="tag ok">avisado ✓ ${esc(primeiro(av.u))} ${dataBR(av.em.slice(0, 10))}</span>` : ""}`; })() : ""}</div>
+          ${e.hora || e.local ? `<div class="muted" style="margin-top:4px">${e.hora ? "às " + esc(e.hora) : ""}${e.hora && e.local ? " · " : ""}${esc(e.local || "")}</div>` : ""}</div>`).join("")}
         ${(c.exigencias || []).filter(e => e.cumpridaEm).reverse().map(e => `<div class="recado" style="opacity:.85">${tipoChip(e.tipo)} ${esc(e.texto)}
           <div class="muted"><b>${e.tipo && e.tipo !== "Exigência" ? "realizada" : "cumprida"} em ${dataBR(e.cumpridaEm)}</b>${e.cumpridaPor ? " por " + esc(primeiro(e.cumpridaPor)) : ""}${e.obs ? " – " + esc(e.obs) : ""}</div></div>`).join("")}
         ${noAdm && abertas(c).length ? `<p class="muted">Para mudar um prazo (prorrogação pedida ao INSS), altere a data e clique em Salvar lá em cima.</p>` : ""}</div>` : ""}
@@ -412,6 +430,7 @@
         } catch (e) { toast(e.message, true); }
       };
       const ce = $("#cExig"); if (ce) ce.onclick = () => formExigencia(id);
+      document.querySelectorAll("[data-avisar]").forEach(x => x.onclick = () => avisar(c, x.dataset.avisar, reabrir));
       document.querySelectorAll("[data-cumprir]").forEach(x => x.onclick = () => formCumprida(id, x.dataset.cumprir));
       document.querySelectorAll("[data-tprazo]").forEach(x => x.onclick = () => { x.disabled = true; tr("/tramitacao/prazo", "Lançado no Tramitação", { item: x.dataset.tprazo }); });
       const b = $("#tBuscar"); if (b) b.onclick = async () => {
