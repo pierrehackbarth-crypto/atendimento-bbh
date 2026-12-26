@@ -228,3 +228,23 @@ class Asset(Base):
     created_by: Mapped[str] = mapped_column(String(32))
     created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), default=now)
     deleted_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True), nullable=True)
+
+
+class ChatMensagem(Base):
+    """Chat interno do THANOS: mensagens entre o pessoal do escritório (conversa por pessoa ou por grupo)."""
+    __tablename__ = "chat_mensagens"
+    id: Mapped[int] = mapped_column(Integer, primary_key=True, autoincrement=True)
+    conversa: Mapped[str] = mapped_column(String(80), index=True)  # todos | eq1 | eq2 | cid:<nome> | dm:<id>:<id>
+    autor_id: Mapped[str] = mapped_column(String(32))
+    texto: Mapped[str] = mapped_column(Text)
+    criado_em: Mapped[datetime] = mapped_column(DateTime(timezone=True), default=now)
+    apagada: Mapped[bool] = mapped_column(Boolean, default=False)
+    __table_args__ = (Index("ix_chat_conversa_id", "conversa", "id"),)
+
+
+class ChatLeitura(Base):
+    """Até que mensagem cada pessoa já leu em cada conversa."""
+    __tablename__ = "chat_leituras"
+    user_id: Mapped[str] = mapped_column(String(32), primary_key=True)
+    conversa: Mapped[str] = mapped_column(String(80), primary_key=True)
+    ultimo_id: Mapped[int] = mapped_column(Integer, default=0)

@@ -26,11 +26,14 @@ class Settings(BaseSettings):
     storage_dir: str = "./storage"
     prazos_dir: str = "./data/prazos"  # módulo amarelo (Controle de Prazos); dentro de data/, que entra no backup diário
     financeiro_dir: str = "./data/financeiro"  # módulo verde (Financeiro – RPV Bancos); também dentro de data/
+    avisos_dir: str = "./data/avisos"  # sininho: avisos de mudanças feitas por outra pessoa (dentro de data/, entra no backup)
     painel_dir: str = "./data/painel"  # módulo roxo (Meu Painel): casos, pedidos de documento, e-mails do INSS
     storage_audio_dir: str = "./storage_audio_tmp"  # áudio temporário: diretório separado, fora das rotinas de backup
     storage_encryption_key: str = ""
     # chave das senhas gov.br dos clientes: FORA da pasta do sistema, para não ir no backup junto com o banco
     govbr_key_file: str = "~/.thanos/chave-senhas-govbr.key"
+    # chat interno: as conversas ficam guardadas para sempre; cada pessoa vê só os últimos N dias, o administrador vê tudo
+    chat_dias_visiveis: int = 30
     session_cookie_secure: bool = True
     session_hours: int = 12
     run_worker_in_process: bool = True

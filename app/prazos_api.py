@@ -261,7 +261,7 @@ def rev(user=Depends(prazos_user)):
 
 
 @router.post("/dias/{d}")
-async def gravar_dia(d: str, request: Request, user=Depends(prazos_user)):
+async def gravar_dia(d: str, request: Request, user=Depends(prazos_user), db=Depends(get_db)):
     if not DIA_RX.match(d):
         raise HTTPException(404, "Data inválida")
     corpo = await _corpo(request)
@@ -287,14 +287,19 @@ async def gravar_dia(d: str, request: Request, user=Depends(prazos_user)):
             limpos[iid] = patch
         L.estado["dias"][d] = dia
         agora = _agora()
-        log, novos = [], 0
+        log, novos, avisos = [], 0, []
         for iid, p2 in limpos.items():
             antes = dia["items"].get(iid)
+            n_log = len(log)
+            eq_antes, resp_antes = (antes or {}).get("eq"), (antes or {}).get("resp") or ""
             base = {"t": agora, "u": user.id, "d": d, "id": iid, "p": (antes or {}).get("proc") or (p2 or {}).get("proc") or "",
                     "c": ((antes or {}).get("cliente") or (p2 or {}).get("cliente") or "")[:120]}
             if p2 is None:
                 if antes:
                     log.append({"a": "exclusao", **base, "eq": antes.get("eq"), "ev": (antes.get("evento") or "")[:160]})
+                    if origem == "manual":
+                        avisos.append({"acoes": ["exclusao"], "eqAntes": eq_antes, "eqDepois": None, "respAntes": resp_antes,
+                                       "respDepois": "", "proc": base["p"], "cliente": base["c"], "d": d})
                 dia["items"][iid] = None
                 continue
             if not antes:
@@ -319,12 +324,20 @@ async def gravar_dia(d: str, request: Request, user=Depends(prazos_user)):
                 log.append({"a": "obs", **base})
             if origem == "manual" or log:
                 p2["by"], p2["at"] = user.id, agora
+            acoes = [x["a"] for x in log[n_log:] if x["a"] != "baixa"]
             antes.update(p2)
+            if acoes and origem == "manual":
+                avisos.append({"acoes": acoes, "eqAntes": eq_antes, "eqDepois": antes.get("eq"), "respAntes": resp_antes,
+                               "respDepois": antes.get("resp") or "", "proc": base["p"], "cliente": base["c"], "d": d})
         if novos:
             log.append({"t": agora, "u": user.id, "d": d, "a": "importacao", "n": novos})
         L.registrar(log)
         L.gravar()
-        return {"ok": True, "rev": L.estado["rev"]}
+        cfg = L.estado.get("config")
+    if avisos:  # sininho: avisa a outra equipe / o responsável (fora da trava dos prazos)
+        from .avisos import prazos_mudaram
+        prazos_mudaram(db, user, avisos, cfg)
+    return {"ok": True, "rev": L.estado["rev"]}
 
 
 @router.post("/apagar")

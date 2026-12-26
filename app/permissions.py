@@ -44,6 +44,8 @@ PERMS = {
     # módulo laranja – Processo Administrativo
     "administrativo": ("Abrir o Processo Administrativo", "Requerimentos iniciais do INSS, exigências e prazos administrativos (Lana e Helena)"),
     "administrativo_tramitacao": ("Gravar no Tramitação", "Criar o processo administrativo do requerimento no Tramitação Inteligente e o prazo da exigência"),
+    # chat interno (botão redondo em todas as telas)
+    "chat": ("Usar o chat interno", "Conversar com as pessoas do escritório, com a equipe e com a cidade pelo botão de mensagens"),
 }
 
 # em que módulo do THANOS cada permissão aparece na tela de usuários
@@ -51,7 +53,8 @@ GRUPO = {k: ("Controle de Prazos (joia amarela)" if k.startswith("prazos") else
             "Financeiro (joia verde)" if k.startswith("financeiro") else
             "Petições Iniciais (joia azul)" if k.startswith("peticoes") else
             "Meu Painel (joia roxa)" if k.startswith("painel") else
-            "Processo Administrativo (joia laranja)" if k.startswith("administrativo") else "Atendimento (joia vermelha)") for k in PERMS}
+            "Processo Administrativo (joia laranja)" if k.startswith("administrativo") else
+            "Chat interno" if k == "chat" else "Atendimento (joia vermelha)") for k in PERMS}
 # padrão do sistema de prazos antigo: todos veem e exportam; o resto o administrador libera pessoa por pessoa
 _PRAZOS_PADRAO = {k: k in ("prazos", "prazos_exportar") for k in PERMS if k.startswith("prazos")}
 # financeiro: dados de honorários e contas do escritório; fechado por padrão, o administrador libera pessoa por pessoa
