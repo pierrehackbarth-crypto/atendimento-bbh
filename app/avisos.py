@@ -177,10 +177,10 @@ def caso_mudou(db, ator, caso: dict, resp_antes, oque: str = "", mod: str = "pai
     rec = f" Recado: “{rec[:160]}”" if rec and (caso.get("recado") or {}).get("u") == getattr(ator, "id", None) else ""
     if resp != resp_antes:
         if resp:
-            avisar([resp], ator, mod, f"{quem} passou para você o caso {cli} ({etapa}).{rec}", link)
+            avisar([resp], ator, mod, f"{quem} passou para você o caso {cli}, na etapa {etapa}.{rec}", link)
         if resp_antes and resp_antes != resp:
             para = _nome(db, resp) or "a fila da gestão"
-            avisar([resp_antes], ator, mod, f"{quem} encaminhou o caso {cli}, que estava com você, para {para} ({etapa}).", link)
+            avisar([resp_antes], ator, mod, f"{quem} encaminhou o caso {cli}, que estava com você, para {para}, na etapa {etapa}.", link)
     elif resp and oque:
         avisar([resp], ator, mod, f"{quem} alterou o caso {cli} que está com você: {oque}.", link)
 
