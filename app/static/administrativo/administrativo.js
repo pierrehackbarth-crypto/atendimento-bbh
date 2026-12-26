@@ -84,6 +84,8 @@
     }
     CSRF = s.csrf; $("#quem").textContent = s.usuario.nome;
     await carregar();
+    const doAviso = new URLSearchParams(location.search).get("caso");  // vindo do sininho: abre o caso
+    if (doAviso) { history.replaceState(null, "", location.pathname + location.hash); abrirCaso(doAviso); }
     setInterval(() => { if ($("#modal").hidden && document.visibilityState === "visible") carregar().catch(() => {}); }, 60000);
   }
 

@@ -21,6 +21,7 @@ from .models import User
 from .permissions import has
 from .security import get_db, current_user, optional_user
 from . import painel_api as P
+from . import avisos as AV
 
 router = APIRouter(prefix="/administrativo/api")
 
@@ -219,6 +220,7 @@ async def editar(cid: str, request: Request, user=Depends(adm_user), db=Depends(
         caso = _caso_adm(L, cid)
         if not _pode_mexer(user, cfgp, cfga, caso):
             raise HTTPException(403, "Você não cuida deste caso")
+        resp_antes = caso.get("resp")
         mud = []
         for k in ("cliente", "cpf", "cidade", "servico", "obs", "faltantes"):
             if k in d:
@@ -270,6 +272,7 @@ async def editar(cid: str, request: Request, user=Depends(adm_user), db=Depends(
             caso["atualizado"] = P._agora()
             L.registrar(user, "editar", caso=cid, cliente=caso.get("cliente"), campos=mud, origem="administrativo")
         L.gravar()
+        AV.caso_mudou(db, user, caso, resp_antes, AV.descrever(mud, caso), "administrativo")
         return caso
 
 
@@ -286,6 +289,7 @@ async def exigencia(cid: str, request: Request, user=Depends(adm_user), db=Depen
         txt = P._texto(d.get("texto"), "obs")
         if not txt:
             raise HTTPException(400, "Escreva o que o INSS pediu")
+        resp_antes = caso.get("resp")
         ciencia = _dia(d.get("ciencia"), "data da ciência") or date.today().isoformat()
         dias = d.get("dias", P.EXIGENCIA_DIAS)
         if not isinstance(dias, int) or isinstance(dias, bool) or not 1 <= dias <= 365:
@@ -304,6 +308,7 @@ async def exigencia(cid: str, request: Request, user=Depends(adm_user), db=Depen
         tarefa_exigencia(L, caso, user, txt[:300], db)
         L.gravar()
         L.registrar(user, "exigencia", caso=cid, cliente=caso.get("cliente"), prazo=prazo)
+        AV.caso_mudou(db, user, caso, resp_antes, f"nova exigência do INSS, prazo {'/'.join(reversed(prazo.split('-')))}", "administrativo")
         return caso
 
 
@@ -318,6 +323,7 @@ async def cumprida(cid: str, request: Request, user=Depends(adm_user), db=Depend
             raise HTTPException(403, "Você não cuida deste caso")
         if caso.get("status") != "Com exigência":
             raise HTTPException(400, "O caso não está com exigência")
+        resp_antes = caso.get("resp")
         em = _dia(d.get("em"), "data do cumprimento") or date.today().isoformat()
         obs = P._texto(d.get("obs"), "obs")
         recalc(caso)
@@ -335,6 +341,7 @@ async def cumprida(cid: str, request: Request, user=Depends(adm_user), db=Depend
         caso["atualizado"] = P._agora()
         L.gravar()
         L.registrar(user, "exigencia_cumprida", caso=cid, cliente=caso.get("cliente"))
+        AV.caso_mudou(db, user, caso, resp_antes, f"{(alvo.get('tipo') or 'exigência').lower()} marcada como cumprida", "administrativo")
         return caso
 
 
