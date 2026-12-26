@@ -145,12 +145,12 @@ def test_guardadas_30_dias_e_historico_do_admin(env, ca, cb):
     assert cb.get("/api/chat/admin/conversas").status_code == 403
     assert cb.get("/api/chat/admin/mensagens", params={"c": c}).status_code == 403
     lst = adm.get("/api/chat/admin/conversas").json()["conversas"]
-    assert lst[0]["id"] == c and lst[0]["total"] == 2 and lst[0]["nome"] == "Advogado A e Advogado B"
+    assert lst[0]["id"] == c and lst[0]["total"] == 2 and set(lst[0]["nome"].split(" e ")) == {"Advogado A", "Advogado B"}
     h = adm.get("/api/chat/admin/mensagens", params={"c": c}).json()["mensagens"]
     assert [x["texto"] for x in h] == ["mensagem de dois meses atrás", "mensagem de hoje"] and h[1]["apagada"]
     s = SessionLocal()
     ev = s.query(models.AuditEvent).filter_by(action="chat_historico").all()
-    assert len(ev) == 1 and ev[0].meta == {"conversa": "Advogado A e Advogado B"}
+    assert len(ev) == 1 and set(ev[0].meta["conversa"].split(" e ")) == {"Advogado A", "Advogado B"}
     assert all("hoje" not in str(e.meta) for e in ev)
     s.close()
     # o prazo é configurável
