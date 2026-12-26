@@ -30,6 +30,7 @@ from .peticoes_api import router as peticoes_router
 from .painel_api import router as painel_router, laco_email
 from .painel_agenda import router as painel_agenda_router
 from .administrativo_api import router as administrativo_router
+from .chat_api import router as chat_router
 
 
 logging.basicConfig(level=logging.INFO, format="%(asctime)s %(levelname)s %(name)s %(message)s")
@@ -581,7 +582,26 @@ app.include_router(peticoes_router)
 app.include_router(painel_router)
 app.include_router(painel_agenda_router)
 app.include_router(administrativo_router)
+app.include_router(chat_router)
 app.mount("/static", StaticFiles(directory=STATIC), name="static")
+
+
+# Scripts que entram em todas as telas do THANOS (antes do </body>): o chat interno (botão redondo no canto
+# inferior direito). Outros recursos comuns a todas as telas entram nesta mesma lista.
+SCRIPTS_GLOBAIS = ['<script src="/static/chat/chat.js" defer></script>']
+
+
+def _com_globais(html: str) -> str:
+    tags = "".join(SCRIPTS_GLOBAIS)
+    i = html.lower().rfind("</body>")
+    return html[:i] + tags + html[i:] if i >= 0 else html + tags
+
+
+def _pagina(caminho: str):
+    """Página de módulo, com os scripts comuns a todas as telas."""
+    from fastapi.responses import HTMLResponse
+    with open(caminho, encoding="utf-8") as f:
+        return HTMLResponse(_com_globais(f.read()), headers={"Cache-Control": "no-store"})
 
 
 VENDOR = {
@@ -616,7 +636,7 @@ def ficha_page(request: Request, db=Depends(get_db)):
     for url, local in VENDOR.items():
         html = html.replace(url, local)
     from fastapi.responses import HTMLResponse
-    return HTMLResponse(html, headers={"Cache-Control": "no-store"})
+    return HTMLResponse(_com_globais(html), headers={"Cache-Control": "no-store"})
 
 
 app.mount("/ficha/vendor", StaticFiles(directory=os.path.join(FICHA_DIR, "vendor")), name="ficha_vendor")
@@ -640,7 +660,7 @@ def prazos_page(request: Request, db=Depends(get_db)):
     from fastapi.responses import RedirectResponse
     if not optional_user(request, db):
         return RedirectResponse("/?next=/prazos/", status_code=303)
-    return FileResponse(os.path.join(PRAZOS_DIR, "index.html"), headers={"Cache-Control": "no-store"})
+    return _pagina(os.path.join(PRAZOS_DIR, "index.html"))
 
 
 app.mount("/prazos/vendor", StaticFiles(directory=os.path.join(PRAZOS_DIR, "vendor")), name="prazos_vendor")
@@ -671,7 +691,7 @@ def financeiro_page(request: Request, db=Depends(get_db)):
             '<h1 style="font-size:20px">Financeiro</h1><p>Seu usuário ainda não tem acesso ao Financeiro. '
             'Peça ao administrador para liberar em Usuários, no THANOS.</p><p><a href="/">Voltar ao THANOS</a></p>',
             status_code=403, headers={"Cache-Control": "no-store"})
-    return FileResponse(os.path.join(FIN_DIR, "index.html"), headers={"Cache-Control": "no-store"})
+    return _pagina(os.path.join(FIN_DIR, "index.html"))
 
 
 @app.get("/financeiro/complemento")
@@ -696,7 +716,7 @@ def complemento_page(request: Request, db=Depends(get_db)):
             '<h1 style="font-size:20px">Complemento Positivo</h1><p>Seu usuário ainda não tem acesso ao Complemento Positivo. '
             'Peça ao administrador para liberar em Usuários, no THANOS.</p><p><a href="/">Voltar ao THANOS</a></p>',
             status_code=403, headers={"Cache-Control": "no-store"})
-    return FileResponse(os.path.join(FIN_DIR, "complemento.html"), headers={"Cache-Control": "no-store"})
+    return _pagina(os.path.join(FIN_DIR, "complemento.html"))
 
 
 app.mount("/financeiro/web", StaticFiles(directory=os.path.join(FIN_DIR, "web")), name="financeiro_web")
@@ -727,7 +747,7 @@ def peticoes_page(request: Request, db=Depends(get_db)):
             '<h1 style="font-size:20px">Petições Iniciais</h1><p>Seu usuário ainda não tem acesso às Petições Iniciais. '
             'Peça ao administrador para liberar em Usuários, no THANOS.</p><p><a href="/">Voltar ao THANOS</a></p>',
             status_code=403, headers={"Cache-Control": "no-store"})
-    return FileResponse(os.path.join(PET_DIR, "index.html"), headers={"Cache-Control": "no-store"})
+    return _pagina(os.path.join(PET_DIR, "index.html"))
 
 
 app.mount("/peticoes/web", StaticFiles(directory=PET_DIR), name="peticoes_web")
@@ -758,7 +778,7 @@ def painel_page(request: Request, db=Depends(get_db)):
             '<h1 style="font-size:20px">Meu Painel</h1><p>Seu usuário ainda não tem acesso ao Meu Painel. '
             'Peça ao administrador para liberar em Usuários, no THANOS.</p><p><a href="/">Voltar ao THANOS</a></p>',
             status_code=403, headers={"Cache-Control": "no-store"})
-    return FileResponse(os.path.join(PAINEL_DIR, "index.html"), headers={"Cache-Control": "no-store"})
+    return _pagina(os.path.join(PAINEL_DIR, "index.html"))
 
 
 app.mount("/painel/web", StaticFiles(directory=PAINEL_DIR), name="painel_web")
@@ -789,7 +809,7 @@ def administrativo_page(request: Request, db=Depends(get_db)):
             '<h1 style="font-size:20px">Processo Administrativo</h1><p>Seu usuário ainda não tem acesso ao Processo Administrativo. '
             'Peça ao administrador para liberar em Usuários, no THANOS.</p><p><a href="/">Voltar ao THANOS</a></p>',
             status_code=403, headers={"Cache-Control": "no-store"})
-    return FileResponse(os.path.join(ADM_DIR, "index.html"), headers={"Cache-Control": "no-store"})
+    return _pagina(os.path.join(ADM_DIR, "index.html"))
 
 
 app.mount("/administrativo/web", StaticFiles(directory=ADM_DIR), name="administrativo_web")
@@ -797,16 +817,16 @@ app.mount("/administrativo/web", StaticFiles(directory=ADM_DIR), name="administr
 
 @app.get("/usuarios")
 def usuarios_page():
-    return FileResponse(os.path.join(STATIC, "usuarios.html"), headers={"Cache-Control": "no-store"})
+    return _pagina(os.path.join(STATIC, "usuarios.html"))
 
 
 @app.get("/")
 def index():
     """THANOS: tela de entrada e painel de módulos (cada joia é um módulo)."""
-    return FileResponse(os.path.join(STATIC, "thanos", "index.html"), headers={"Cache-Control": "no-store"})
+    return _pagina(os.path.join(STATIC, "thanos", "index.html"))
 
 
 @app.get("/atendimento")
 def atendimento_page():
     """Módulo vermelho (Atendimento): gravação e transcrição com IA."""
-    return FileResponse(os.path.join(STATIC, "index.html"), headers={"Cache-Control": "no-store"})
+    return _pagina(os.path.join(STATIC, "index.html"))

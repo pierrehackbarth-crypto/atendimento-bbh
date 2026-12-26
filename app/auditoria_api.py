@@ -157,6 +157,7 @@ ACOES_BD = {
     "ficha_asset_uploaded": ("atendimento", "Anexou um arquivo à ficha"), "ficha_asset_deleted": ("atendimento", "Removeu um arquivo da ficha"),
     "ficha_govbr_vista": ("atendimento", "Viu a senha do gov.br de um cliente"),
     "peticao_salva": ("peticoes", "Salvou uma petição"), "peticao_excluida": ("peticoes", "Excluiu uma petição"),
+    "chat_historico": ("acesso", "Abriu o histórico do chat (administrador)"),
 }
 
 
@@ -171,6 +172,8 @@ def _banco(db, nomes):
             ref = "usuário " + (nomes.get(meta["target"]) or meta["target"])
         elif meta.get("cliente"):
             ref = "cliente " + str(meta["cliente"])
+        elif meta.get("conversa"):
+            ref = "conversa " + str(meta["conversa"])
         elif meta.get("ip"):
             ref = "IP " + str(meta["ip"])
         at = e.at if e.at.tzinfo else e.at.replace(tzinfo=ZoneInfo("UTC"))

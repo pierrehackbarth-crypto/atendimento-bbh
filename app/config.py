@@ -31,6 +31,8 @@ class Settings(BaseSettings):
     storage_encryption_key: str = ""
     # chave das senhas gov.br dos clientes: FORA da pasta do sistema, para não ir no backup junto com o banco
     govbr_key_file: str = "~/.thanos/chave-senhas-govbr.key"
+    # chat interno: as conversas ficam guardadas para sempre; cada pessoa vê só os últimos N dias, o administrador vê tudo
+    chat_dias_visiveis: int = 30
     session_cookie_secure: bool = True
     session_hours: int = 12
     run_worker_in_process: bool = True

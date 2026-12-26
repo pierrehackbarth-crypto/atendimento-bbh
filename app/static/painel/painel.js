@@ -305,7 +305,20 @@
     else if (ABA === "inss") C.innerHTML = telaInss();
     else if (ABA === "config") C.innerHTML = telaConfig();
     ligar();
+    resumoChat();
   }
+
+  /* resumo do chat interno (o chat em si é o botão redondo, em todas as telas: /static/chat/chat.js) */
+  let CHAT_NL = 0;
+  function resumoChat() {
+    const el = document.getElementById("pnChat");
+    if (!el) return;
+    el.innerHTML = CHAT_NL && window.ThanosChat ? `<div class="bl"><h3>Mensagens não lidas no chat <span class="qt">${CHAT_NL}</span></h3>
+      <button class="btn sm primary" id="pnChatAbrir">💬 Abrir o chat</button></div>` : "";
+    const b = document.getElementById("pnChatAbrir");
+    if (b) b.onclick = () => window.ThanosChat.abrir();
+  }
+  window.addEventListener("thanos-chat", e => { if (e.detail.naoLidas !== CHAT_NL) { CHAT_NL = e.detail.naoLidas; resumoChat(); } });
 
   /* ---------------- Hoje: a tela de entrada ---------------- */
   function miniCaso(c, extra) {
@@ -368,7 +381,7 @@
           ${lemb.length ? lemb.map(a => `<div class="mini lem ${a.lembrete ? "feito" : ""}" style="${pcVar(a.usuario)}"><div><b>${esc(a.hora)} · ${esc(a.cliente)}</b><span class="muted"> · ${esc(a.cidade)} · ${esc(primeiro(a.usuario))}${a.telefone ? "" : " · sem telefone"}</span></div>
             ${a.lembrete ? `<span class="tag ok">enviado ✓</span>` : `<button class="btn sm" data-lembrete="${esc(a.id)}">Preparar lembrete</button>`}</div>`).join("")
             : `<div class="muted">Nenhum atendimento marcado para o próximo dia útil.</div>`}</div></div>
-      <div class="painel"><div class="ph"><h2>Precisa de atenção</h2></div>${atencao || `<div class="vazio">✓ Nada pendente agora. Bom trabalho!</div>`}</div>
+      <div class="painel"><div class="ph"><h2>Precisa de atenção</h2></div><div id="pnChat"></div>${atencao || `<div class="vazio">✓ Nada pendente agora. Bom trabalho!</div>`}</div>
     </div>`;
   }
 

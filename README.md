@@ -281,3 +281,13 @@ O trabalho do Administrativo (INSS) numa tela só, sobre os **mesmos casos do Me
 - **Tramitação Inteligente** (conector já ligado em Usuários › Conectar Tramitação): achar o cliente pelo CPF, ver e ligar o processo administrativo dele, **criar o processo administrativo** do requerimento (número = protocolo, DER, espécie, unidade), trazer de volta a situação e os últimos e-mails do cliente e lançar o **prazo da exigência** como atividade (30 dias corridos, sem suspensão no recesso). Só chamadas fixas, montadas no servidor.
 - Permissões: "Abrir o Processo Administrativo" (aberta) e "Gravar no Tramitação" (fechada; o administrador libera para a Lana e a Helena). Consultar o Tramitação usa a permissão "Tramitação Inteligente".
 - Código: `app/administrativo_api.py`, `app/static/administrativo/`; testes: `tests/test_administrativo.py`.
+
+## Chat interno (todas as telas)
+
+Botão redondo no canto inferior direito de todas as telas do THANOS, com o número de mensagens não lidas; abre uma janela ao lado, sem sair do que se está fazendo. Só o pessoal do escritório (não é para clientes).
+
+- Conversas: com cada pessoa, com o escritório todo, com a equipe dos Prazos (Alfa/Beta, pela equipe de cada um em Usuários) e com a cidade (cidades do Meu Painel).
+- As mensagens ficam **guardadas para sempre** no banco (tabelas `chat_mensagens` e `chat_leituras`, criadas sozinhas; entram no backup com o banco). "Apagar" só esconde a mensagem das pessoas.
+- Cada pessoa vê as mensagens dos últimos **30 dias** (`CHAT_DIAS_VISIVEIS` no `.env` muda o prazo). O **administrador** vê tudo e, no ícone do livro, o **histórico completo** de todas as conversas, inclusive as particulares; cada consulta dele ao histórico fica na Auditoria (sem o conteúdo).
+- O Meu Painel mostra as não lidas em "Precisa de atenção". Permissão "Usar o chat interno" (aberta por padrão) em Usuários.
+- Código: `app/chat_api.py`, `app/static/chat/`; o script entra em todas as páginas pela lista `SCRIPTS_GLOBAIS` de `app/main.py`.
