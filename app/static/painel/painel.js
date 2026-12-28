@@ -157,7 +157,7 @@
   const faltamTxt = d => { const n = diasAte(d); return n < 0 ? `venceu há ${pl(-n, "dia", "dias")}` : n === 0 ? "vence hoje" : `faltam ${pl(n, "dia", "dias")}`; };
   /* ---- workflow: funções, checklist e prazo de cada etapa ---- */
   const FUNCOES = [["gestao", "Gestão (distribui)"], ["recepcao", "Recepção"], ["atendimento", "Atende clientes"], ["administrativo", "Requerimentos INSS"],
-    ["inicial", "Petições iniciais"], ["correcao", "Correção de iniciais"], ["protocolo", "Protocolo judicial"]];
+    ["inicial", "Petições iniciais"], ["correcao", "Correção de iniciais"], ["protocolo", "Protocolo judicial"], ["prazos", "Prazos"]];
   const FUNCAO_DA_ETAPA = { distribuicao: "administrativo", administrativo: "administrativo", inicial: "inicial", correcao: "correcao", protocolo: "protocolo", prestacao: "gestao" };
   const funcoesDe = u => ((S.config.funcoes || {})[u] || []);
   const destinoDe = c => c.etapa === "distribuicao" ? "administrativo" : c.etapa;   // ficha nova vai para o Administrativo
@@ -187,7 +187,13 @@
   }
   /* ---- outras joias ---- */
   const prazosJud = () => S.prazosJud || [];
-  const meusPrazosJud = () => prazosJud().filter(p => p.meu);
+  /* função "Prazos": prazos do dia do Controle de Prazos (os que vencem hoje e os atrasados) */
+  const prazosDia = () => (S.prazosDia && S.prazosDia.itens) || [];
+  const idsPrazosDia = () => new Set(prazosDia().map(p => p.id));
+  const meusPrazosJud = () => { const ja = idsPrazosDia(); return prazosJud().filter(p => p.meu && !ja.has(p.id)); };
+  const PD_KEY = () => "painel-prazos-dia-" + S.eu.id;
+  let PD_F = null;
+  const pdFiltro = () => { if (PD_F == null) { try { PD_F = localStorage.getItem(PD_KEY()) || ""; } catch (_) { PD_F = ""; } } return PD_F; };
   const fichasNovas = () => S.fichasNovas || [];
   const joia = (cls, txt, href, extra) => `<a class="joia ${cls}" href="${esc(href)}" ${extra || ""}><i></i>${esc(txt)}</a>`;
   function joiasDoCaso(c) {
@@ -269,7 +275,10 @@
     const em = S.email || {};
     const nInss = alertasInss().length, nLemb = lembretes().filter(a => !a.lembrete).length;
     const pj = meusPrazosJud().filter(p => p.dia <= somaDias(hoje(), 5)).length;
+    const pdH = prazosDia().filter(p => p.dia === hoje()).length, pdA = prazosDia().length - pdH;
     const alertas = [
+      pdH && ["hoje", "erro", pl(pdH, "prazo vence hoje no Controle de Prazos", "prazos vencem hoje no Controle de Prazos")],
+      pdA && ["hoje", "erro", pl(pdA, "prazo atrasado no Controle de Prazos", "prazos atrasados no Controle de Prazos")],
       atencao && ["hoje", "erro", pl(atencao, "prazo vencido ou em até 5 dias", "prazos vencidos ou em até 5 dias")],
       pj && ["hoje", "erro", pl(pj, "prazo judicial seu nos próximos dias", "prazos judiciais seus nos próximos dias")],
       agHoje && ["agenda", "", pl(agHoje, "compromisso seu hoje", "compromissos seus hoje")],
@@ -344,6 +353,27 @@
   const miniPrazo = p => { const n = diasAte(p.dia), caso = p.caso && S.casos.find(c => c.id === p.caso);
     return `<div class="mini" ${caso ? `data-caso="${esc(caso.id)}"` : `data-prazos="1"`} tabindex="0"><div><b>${esc(p.cliente || p.proc)}</b><span class="muted"> · ${esc(p.proc)}${p.evento ? " · " + esc(p.evento.slice(0, 80)) : ""}</span></div>
       <div class="row"><span class="tag ${n < 0 ? "erro" : n <= 2 ? "erro" : "aviso"}">${n < 0 ? "venceu " : "vence "}${dataBR(p.dia)}</span>${p.resp && !p.meu ? `<span class="muted">${esc(p.resp)}</span>` : ""}</div></div>`; };
+  function telaPrazosDia() {
+    const r = S.prazosDia;
+    if (!r) return "";
+    const lk = mods().prazos ? `<a class="joia amarela" href="/prazos/"><i></i>Abrir o Controle de Prazos</a>` : "";
+    if (r.semAcesso) return `<div class="painel pdia"><div class="ph"><h2>Prazos do dia</h2></div><div class="vazio">Você tem a função Prazos, mas seu usuário não abre o Controle de Prazos. Peça ao administrador para liberar em Usuários e permissões.</div></div>`;
+    const todos = prazosDia(), h = hoje();
+    const temEq = !!r.equipe && todos.some(p => p.eq === r.equipe), temMeu = todos.some(p => p.meu);
+    let f = pdFiltro(); if ((f === "eq" && !temEq) || (f === "meu" && !temMeu)) f = "";
+    const xs = todos.filter(p => f === "meu" ? p.meu : f === "eq" ? p.minhaEq : true);
+    const vh = xs.filter(p => p.dia === h), at = xs.filter(p => p.dia < h);
+    const ch = (k, t, n) => `<button data-pdf="${k}" class="${f === k ? "on" : ""}">${esc(t)}<b>${n}</b></button>`;
+    const item = p => { const n = -diasAte(p.dia);
+      return `<div class="mini" data-prazos="1" tabindex="0"><div><b>${esc(p.cliente || p.proc)}</b><span class="muted"> · ${esc(p.proc)}${p.trib ? " · " + esc(p.trib) : ""}</span>${p.evento ? `<div class="muted">${esc(p.evento.slice(0, 140))}</div>` : ""}</div>
+      <div class="row"><span class="tag ${n > 0 ? "erro" : "aviso"}">${n > 0 ? `venceu ${dataBR(p.dia)} · há ${pl(n, "dia", "dias")}` : "vence hoje"}</span>${p.orig ? `<span class="tag livre">prorrogado (era ${dataBR(p.orig)})</span>` : ""}
+      ${p.equipe ? `<span class="tag">${esc(p.equipe)}</span>` : `<span class="tag livre">equipe a definir</span>`}${p.resp ? `<span class="tag ${p.meu ? "ok" : ""}">${p.meu ? "você" : esc(p.resp)}${p.respAuto ? " (sugestão)" : ""}</span>` : `<span class="tag livre">sem responsável</span>`}</div></div>`; };
+    const lista = (t, l) => l.length ? `<div class="bl"><h3>${t} <span class="qt">${l.length}</span></h3>${l.slice(0, 60).map(item).join("")}${l.length > 60 ? `<div class="muted">… e mais ${l.length - 60}. Veja todos no Controle de Prazos.</div>` : ""}</div>` : "";
+    return `<div class="painel pdia"><div class="ph"><h2>Prazos do dia · ${esc(dataLonga(h))}</h2>${lk}</div>
+      ${todos.length ? `<div class="agchips">${ch("", "Todos", todos.length)}${temEq ? ch("eq", "Minha equipe", todos.filter(p => p.minhaEq).length) : ""}${temMeu ? ch("meu", "Só os meus", todos.filter(p => p.meu).length) : ""}</div>` : ""}
+      ${lista("Vencem hoje", vh)}${lista("Atrasados", at)}
+      ${!xs.length ? `<div class="vazio">✓ ${todos.length ? "Nada neste filtro." : "Nenhum prazo pendente vence hoje e não há atrasados."}</div>` : ""}</div>`;
+  }
   function telaHoje() {
     const g = S.eu.gestor, h = hoje(), util = diaUtil(h);
     const meusAg = meusHoje();
@@ -377,7 +407,7 @@
       + bloco("Atendimentos sem ficha", semFicha.length, semFicha.map(a => `<div class="mini"><div><b>${esc(a.cliente)}</b><span class="muted"> · ${esc(DIAS[dObj(a.data).getDay()])} ${dataBR(a.data).slice(0, 5)} · ${esc(a.cidade)} · ${esc(primeiro(a.usuario))}</span></div><button class="btn sm" data-ficha="${esc(a.id)}">Enviar ficha para a gestão</button></div>`).join(""));
     const comecar = g && !S.casos.length ? `<div class="comecar"><div><h2>Comece pela sua planilha</h2><p class="muted">O painel está vazio. Importe a planilha do Excel com os casos do escritório: você escolhe qual coluna é o cliente, o CPF, a cidade, o benefício, o status e o responsável.</p></div>
       <button class="btn primary" id="importar2">📄 Importar planilha do Excel</button></div>` : "";
-    return `${comecar}<div class="hoje">
+    return `${comecar}${telaPrazosDia()}<div class="hoje">
       <div class="painel"><div class="ph"><h2>Sua agenda de hoje</h2><button class="btn sm" data-novo-ag="${esc(h)}">＋ Agendar</button></div>
         ${!util ? `<div class="vazio">Hoje não é dia útil. A agenda vai de segunda a sexta. <button class="lnk" data-ir="agenda">Ver a próxima semana</button></div>`
           : meusAg.length ? `<div class="agls">${meusAg.map(a => itemAg(a, true)).join("")}</div>` : `<div class="vazio">Nada agendado para você hoje.</div>`}
@@ -733,6 +763,7 @@
       el.onkeydown = e => { if (e.key === "Enter") abrirCaso(el.dataset.caso); };
     });
     document.querySelectorAll("[data-prazos]").forEach(el => el.onclick = () => { if (mods().prazos) location.href = "/prazos/"; });
+    document.querySelectorAll("[data-pdf]").forEach(b => b.onclick = () => { PD_F = b.dataset.pdf; try { localStorage.setItem(PD_KEY(), PD_F); } catch (_) {} desenhar(); });
     document.querySelectorAll("[data-fthanos]").forEach(b => b.onclick = e => { e.stopPropagation(); fichaThanos(b.dataset.fthanos); });
     /* agenda */
     const na = $("#novoAg"); if (na) na.onclick = () => formAgenda({ data: diaUtil(hoje()) ? hoje() : segundaDe(hoje()) });

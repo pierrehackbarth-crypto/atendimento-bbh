@@ -80,12 +80,14 @@ DATAS = ("prazo", "aguardar", "protocoloEm")
 EXIGENCIA_DIAS = 30
 
 # ---- workflow: funções, checklist e prazo de cada etapa (a gestão muda em Configurar)
-FUNCOES = ["gestao", "recepcao", "atendimento", "administrativo", "inicial", "correcao", "protocolo"]
+FUNCOES = ["gestao", "recepcao", "atendimento", "administrativo", "inicial", "correcao", "protocolo", "prazos"]
 FUNCOES_NOME = {"gestao": "Gestão (distribui)", "recepcao": "Recepção", "atendimento": "Atende clientes", "administrativo": "Requerimentos INSS",
-                "inicial": "Petições iniciais", "correcao": "Correção de iniciais", "protocolo": "Protocolo judicial"}
+                "inicial": "Petições iniciais", "correcao": "Correção de iniciais", "protocolo": "Protocolo judicial",
+                "prazos": "Prazos"}  # Prazos: equipe do Controle de Prazos; o Meu Painel mostra os prazos do dia (28/12/2026)
 FUNCOES_PADRAO = {  # pelo primeiro nome, como no painel de demonstração aprovado em 17/12/2026
     "Bruna": ["gestao", "inicial", "protocolo"], "Helena": ["administrativo"], "Lana": ["administrativo"], "Paula": ["inicial"],
-    "Yasmin": ["recepcao", "inicial", "protocolo"], "Otavio": ["correcao", "atendimento"], "Pierre": ["correcao", "atendimento"],
+    "Yasmin": ["recepcao", "inicial", "protocolo"], "Otavio": ["correcao", "atendimento"], "Pierre": ["correcao", "atendimento", "prazos"],
+    "Suyanne": ["prazos"], "Ariane": ["prazos"],
     "Jorge": ["correcao", "atendimento"], "Bianca": ["recepcao"], "Thalita": ["recepcao"], "Talita": ["recepcao"],
     "Maria Eduarda": ["recepcao", "inicial"], "Beatriz": ["recepcao"], "Priscila": ["inicial", "protocolo"],
 }
@@ -649,6 +651,7 @@ def estado(user=Depends(painel_user), db=Depends(get_db)):
             "casos": casos, "pedidos": peds,
             "agenda": A.visiveis(L, user, cfg), "tiposAtendimento": A.TIPOS_AT, "backup": None,
             "fichasNovas": A.fichas_novas(L, user, cfg, db), "prazosJud": A.prazos_judiciais(user, casos),
+            "prazosDia": A.prazos_do_dia(user, cfg),
             "inssSemCaso": L.estado.get("inss_sem_caso") or [],
             "avisosModelos": L.estado.get("avisos_modelos") or {},
             "audiencias": AV._visiveis_auds(L), "audDetectadas": AV.detectadas(L, user),

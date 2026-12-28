@@ -343,3 +343,9 @@ table.imp{font-size:13px}table.imp td{vertical-align:top}table.imp .st{margin-to
 .mini.avl{align-items:flex-start}
 .mini.avl>div:first-child{flex:1 1 380px}
 .mini.avl .st{margin-right:6px}
+
+/* Prazos do dia (função Prazos) */
+.pdia{margin-bottom:18px;border-color:color-mix(in srgb,#eab308 45%,var(--linha))}
+.pdia .ph{display:flex;gap:10px;align-items:center;justify-content:space-between;flex-wrap:wrap}
+.pdia .agchips{margin:6px 0 0}
+.pdia .agchips button.on{border-color:#eab308;background:rgba(234,179,8,.18);color:#fff}

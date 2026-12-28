@@ -306,6 +306,24 @@ def prazos_judiciais(user, casos: list) -> list:
     return out[:300]
 
 
+def prazos_do_dia(user, cfg: dict):
+    """Função "Prazos" no Meu Painel: prazos pendentes que vencem hoje e os atrasados, de todas as equipes
+    (a tela marca os da pessoa e os da equipe dela). Sem a função, nada; sem acesso ao Controle de Prazos, só o aviso."""
+    if "prazos" not in P.funcoes_de(cfg, user.id):
+        return None
+    if not has(user, "prazos"):
+        return {"semAcesso": True, "itens": [], "total": 0}
+    from . import prazos_api as Z
+    r = Z.prazos_do_dia(_hoje().isoformat())
+    meu_nome = (_pn(user.name).split() or [""])[0]
+    eq = user.prazos_equipe if user.prazos_equipe in (1, 2) else None
+    for x in r["itens"]:
+        x["meu"] = bool(meu_nome and x["resp"] and (_pn(x["resp"]).split() or [""])[0] == meu_nome)
+        x["minhaEq"] = bool(eq and x["eq"] == eq)
+    r["equipe"] = eq
+    return r
+
+
 # ---------------------------------------------------------------- joia verde: Complemento Positivo
 @router.post("/casos/{cid}/complemento")
 async def lancar_complemento(cid: str, request: Request, user=Depends(P.painel_user), db=Depends(get_db)):

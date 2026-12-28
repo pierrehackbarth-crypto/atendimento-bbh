@@ -10,7 +10,7 @@ Os prazos ficam em data/prazos/ (dentro da pasta que já entra na cópia de segu
                        e uma cópia extra antes de cada exclusão em lote
 """
 import json, os, re, shutil, threading
-from datetime import datetime, timezone
+from datetime import date, datetime, timedelta, timezone
 from zoneinfo import ZoneInfo
 from fastapi import APIRouter, Depends, HTTPException, Request
 from sqlalchemy import select
@@ -456,3 +456,116 @@ def importar_arquivo(caminho: str) -> str:
         L.registrar([{"t": _agora(), "u": "importacao-inicial", "a": "migracao", "n": sum(len(x["items"]) for x in dias.values())}])
         L.gravar()
         return f"{sum(len(x['items']) for x in dias.values())} prazos importados em {len(dias)} datas."
+
+
+# ---------------------------------------------------------------- prazos do dia (Meu Painel, função "Prazos")
+# Mesmo calendário da tela de Prazos (index.html: FERIADOS, AJUSTES, calendario, enesimoUtil, prorroga), para que o
+# painel mostre o mesmo "vence hoje" que o Controle de Prazos, inclusive quando há suspensão por tribunal.
+
+def _rng(a: str, b: str) -> list:
+    d, e, out = date.fromisoformat(a), date.fromisoformat(b), []
+    while d <= e:
+        out.append(d.isoformat())
+        d += timedelta(days=1)
+    return out
+
+
+FERIADOS = frozenset(
+    _rng("2025-12-20", "2026-01-20") + ["2026-02-16", "2026-02-17", "2026-02-18"] + _rng("2026-04-01", "2026-04-03")
+    + ["2026-04-21", "2026-05-01", "2026-06-04", "2026-08-11", "2026-09-07", "2026-10-12", "2026-10-28", "2026-11-02", "2026-11-20", "2026-12-08"]
+    + _rng("2026-12-20", "2027-01-20") + ["2027-02-08", "2027-02-09", "2027-02-10"] + _rng("2027-03-24", "2027-03-26")
+    + ["2027-04-21", "2027-05-27", "2027-08-11", "2027-09-07", "2027-10-12", "2027-10-28", "2027-11-01", "2027-11-02", "2027-11-15", "2027-11-20", "2027-12-08"]
+    + _rng("2027-12-20", "2028-01-20"))
+AJUSTES = {"JF": {"sem": ["2026-10-21"], "com": ["2026-10-28"]}, "TJ": {"sem": [], "com": []}}
+
+
+def _familia(trib) -> str:
+    return "JF" if trib in ("JFSC", "TRF4") else "TJ" if trib in ("TJSC", "TJSC 2º Grau") else ""
+
+
+def _add(iso: str, n: int) -> str:
+    return (date.fromisoformat(iso) + timedelta(days=n)).isoformat()
+
+
+def _util(iso: str, H) -> bool:
+    return date.fromisoformat(iso).weekday() < 5 and iso not in H
+
+
+def _calendario(trib, extras) -> set:
+    H = set(FERIADOS)
+    a = AJUSTES.get(_familia(trib))
+    if a:
+        H.difference_update(a["com"])
+        H.update(a["sem"])
+    for x in extras or []:
+        if isinstance(x, dict) and x.get("data") and (not x.get("trib") or x.get("trib") == trib):
+            H.add(str(x["data"]))
+    return H
+
+
+def _enesimo_util(inicio: str, n: int, offset: int, H) -> str:
+    d, c = _add(inicio, offset), 0
+    for _ in range(500):
+        if _util(d, H):
+            c += 1
+            if c == n:
+                return d
+        d = _add(d, 1)
+    return ""
+
+
+def _suspensoes(cfg) -> list:
+    out = []
+    for x in cfg.get("suspensoes") or []:
+        if isinstance(x, dict) and x.get("trib") and x.get("de") and ((x.get("ate") and x["ate"] >= x["de"]) or (isinstance(x.get("dias"), int) and x["dias"] > 0)):
+            out.append(x)
+    return out
+
+
+def final_efetivo(dia: str, it: dict, cfg: dict) -> str:
+    """Final do prazo depois das suspensões cadastradas para o tribunal (igual à função prorroga da tela de Prazos)."""
+    f, susp = dia, _suspensoes(cfg)
+    trib = it.get("trib") or ""
+    for x in susp:
+        if x["trib"] != trib or f < x["de"] or (x.get("ate") and it.get("inicio") and str(it["inicio"]) > x["ate"]):
+            continue
+        H = _calendario(trib, cfg.get("diasExtras"))
+        if x.get("dias"):
+            nf = _enesimo_util(f, int(x["dias"]), 1, H)
+        else:
+            r = sum(1 for d in _rng(x["de"], f) if _util(d, H))
+            if not r:
+                continue
+            nf = _enesimo_util(x["ate"], r, 1, H)
+        if nf and nf > f:
+            f = nf
+    return f
+
+
+def prazos_do_dia(hoje: str, dias_atras: int = 60) -> dict:
+    """Prazos pendentes que vencem hoje ou já venceram (até dias_atras), para o Meu Painel de quem tem a função Prazos."""
+    L = loja()
+    ini = _add(hoje, -dias_atras)
+    out = []
+    with L.trava:
+        cfg = L.estado.get("config") or {}
+        pessoas = {p.get("id"): p for p in (cfg.get("pessoas") or []) if isinstance(p, dict)}
+        nomes = {"1": "Equipe Beta", "2": "Equipe Alfa", **{str(k): v for k, v in (cfg.get("nomes") or {}).items()}}
+        for dia, v in (L.estado.get("dias") or {}).items():
+            if not isinstance(v, dict) or not DIA_RX.match(dia) or dia > hoje or dia < _add(ini, -120):
+                continue
+            for iid, it in (v.get("items") or {}).items():
+                if not isinstance(it, dict) or not it.get("proc") or it.get("st") == "cumprido":
+                    continue
+                final = final_efetivo(dia, it, cfg)
+                if final > hoje or final < ini:
+                    continue
+                p = pessoas.get(it.get("resp")) or {}
+                out.append({"id": iid, "dia": final, "orig": dia if final != dia else "", "proc": it.get("proc", ""),
+                            "cliente": it.get("cliente", ""), "trib": it.get("trib", ""),
+                            "evento": (it.get("prov") or it.get("tipo") or it.get("evento") or "")[:200],
+                            "eq": it.get("eq") if it.get("eq") in (1, 2) else None,
+                            "equipe": nomes.get(str(it.get("eq")), "") if it.get("eq") in (1, 2) else "",
+                            "resp": p.get("nome", ""), "respAuto": bool(it.get("respAuto"))})
+    out.sort(key=lambda x: (x["dia"] != hoje, x["dia"], x["proc"]))
+    return {"hoje": hoje, "itens": out[:500], "total": len(out)}

@@ -110,3 +110,34 @@ def test_cidade_e_funcoes_pela_tela_usuarios(admin, env, cb):
     assert cb.get("/painel/api/pessoas").status_code == 403
     assert cb.patch(f"/painel/api/pessoas/{env['a']}", json={"cidades": []}).status_code == 403
     assert admin.patch("/painel/api/pessoas/naoexiste", json={"cidades": []}).status_code == 404
+
+
+def test_funcao_prazos_mostra_prazos_do_dia(admin, env):
+    """28/12/2026: função "Prazos" (equipe dos prazos) mostra no Meu Painel os prazos que vencem hoje e os atrasados."""
+    _cfg(admin, env)
+    eu = admin.get("/painel/api/estado").json()["eu"]
+    assert admin.get("/painel/api/estado").json()["prazosDia"] is None  # sem a função, nada
+    assert "prazos" in [k for k, _ in admin.get("/painel/api/pessoas").json()["funcoes"]]
+    r = admin.patch(f"/painel/api/pessoas/{eu['id']}", json={"funcoes": ["prazos"]})
+    assert r.status_code == 200 and r.json()["funcoes"] == ["prazos"]
+    admin.put("/prazos/api/config", json={"pessoas": [{"id": "pp1", "nome": eu["nome"].split()[0] + " Silva", "eq": 2}],
+                                          "suspensoes": [{"trib": "TJSC", "de": "2000-01-01", "dias": 10}]})
+    hoje = date.today()
+    base = {"cpf": "", "trib": "JFSC", "eq": 2, "st": "pendente", "prov": "Réplica", "dias": 15}
+    def lanca(d, iid, **kw):
+        it = {**base, "proc": "500000%s-00.2026.4.04.7205" % iid[-1], "cliente": "Cliente " + iid, **kw}
+        assert admin.post(f"/prazos/api/dias/{d.isoformat()}", json={"origem": "importacao", "items": {iid: it}}).status_code == 200
+    lanca(hoje, "h1", resp="pp1")
+    lanca(hoje - timedelta(days=3), "a1")
+    lanca(hoje, "c1", st="cumprido")
+    lanca(hoje + timedelta(days=1), "f1")
+    lanca(hoje - timedelta(days=1), "s1", trib="TJSC")  # suspensão do TJSC prorroga: não venceu
+    pd = admin.get("/painel/api/estado").json()["prazosDia"]
+    por = {x["id"]: x for x in pd["itens"]}
+    assert set(por) == {"h1", "a1"}
+    assert por["h1"]["dia"] == hoje.isoformat() and por["h1"]["meu"] and por["h1"]["equipe"] == "Equipe Alfa"
+    assert not por["a1"]["meu"] and por["a1"]["resp"] == ""
+    assert [x["id"] for x in pd["itens"]][0] == "h1"  # os de hoje primeiro
+    # os do dia não se repetem em "Seus prazos judiciais" (a tela filtra pelo id)
+    pj = admin.get("/painel/api/estado").json()["prazosJud"]
+    assert "h1" in {x["id"] for x in pj}
