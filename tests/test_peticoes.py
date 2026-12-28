@@ -72,13 +72,13 @@ const M = (require(%s), globalThis.PetModelos);
 const out = {};
 for (const tipo of Object.keys(M.tipos)) {
   const D = { tipo, c: { nome: "Fulana" }, juizo: "jef", op: { gratuidade: true, jurosMora: true, subsArt32: true, pensoes: true, reducao: true, honContratuais: true },
-    pat: [], docs: [], acid: {}, rev: { comps: [] }, mat: {}, avi: {}, irr: {}, advs: ["Jorge Buss"] };
+    pat: [], docs: [], acid: {}, rev: { comps: [] }, mat: {}, avi: {}, irr: {}, fam: [{ nome: "X", parentesco: "Mãe", renda: "900" }], loas: {}, rmi: "1.621,00", advs: ["Jorge Buss"] };
   const txt = M.montar(D, "2026-12-28").map(b => [b.x, ...(b.rows || []).flat()].join(" ")).join("\\n");
   out[tipo] = { undef: /undefined|NaN|\\[object/.test(txt), pedidos: txt.includes("TOTAL PROCEDÊNCIA"), avisos: M.avisos(D, "2026-12-28").length };
 }
 console.log(JSON.stringify(out));
 """ % json.dumps(str(js))
     r = json.loads(subprocess.run([node, "-e", script], capture_output=True, text=True, check=True).stdout)
-    assert {"aux_doenca", "incapacidade", "aux_acidente", "concomitantes", "sal_maternidade", "aviso_previo", "irrf"} <= set(r)
+    assert {"aux_doenca", "incapacidade", "aux_acidente", "concomitantes", "sal_maternidade", "aviso_previo", "irrf", "loas_idoso", "loas_deficiente", "loas_menor"} <= set(r)
     for tipo, v in r.items():
         assert not v["undef"] and v["pedidos"], tipo

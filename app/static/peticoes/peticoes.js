@@ -28,11 +28,13 @@
       rev: { especie: "42", dib: "", ativ1: "", ativ2: "", dif: "", comps: [] },
       mat: { categoria: "Empregada", evento: "nascimento", inicio: "", fim: "", fonte: "", valor: "" },
       avi: { empregador: "", rescisao: "", valorAviso: "", valor: "" },
+      fam: [], loas: { rendaAutor: "", gastos: "", moradia: "", avalMedicaOk: false },
       irr: { origem: "", de: "", ate: "", pagamento: "", bruto: "", juros: "", retido: "", renda: "" },
       perito: "Clínico geral", op: { ...OPC }, rmi: "", valorCausa: "", local: "Blumenau", data: "",
       advs: ["Jorge Buss"], intimAdv: "Jorge Buss", relato: "", arquivos: [],
     };
   }
+  const SM = "1.621,00";  // salário mínimo de 2026 (valor do BPC)
   let D = novo(), ME = null, CSRF = "", FICHAS = [], CID = null, lidos = [];
 
   const get = (o, p) => p.split(".").reduce((a, k) => a == null ? a : a[k], o);
@@ -83,13 +85,15 @@
     if (n.situacao === "cessado") { n.dcb = ""; }
     n.ativ = (d.profissao || "").toLowerCase();
     const esp = (d.especieReq || "").toLowerCase();
-    n.tipo = /imposto de renda|irrf/.test(esp) ? "irrf" : /aviso/.test(esp) ? "aviso_previo" : /matern/.test(esp) ? "sal_maternidade" : /concomit/.test(esp) ? "concomitantes" : /acidente/.test(esp) ? "aux_acidente" : /aux[ií]lio[- ]doen[cç]a|tempor[aá]ria/.test(esp) && !/aposentadoria|invalidez|permanente/.test(esp) ? "aux_doenca" : "incapacidade";
+    const idd = M.idade(d.nascimento);
+    n.tipo = /assistencial|loas|bpc/.test(esp) ? (idd != null && idd >= 65 ? "loas_idoso" : idd != null && idd < 18 ? "loas_menor" : "loas_deficiente") : /imposto de renda|irrf/.test(esp) ? "irrf" : /aviso/.test(esp) ? "aviso_previo" : /matern/.test(esp) ? "sal_maternidade" : /concomit/.test(esp) ? "concomitantes" : /acidente/.test(esp) ? "aux_acidente" : /aux[ií]lio[- ]doen[cç]a|tempor[aá]ria/.test(esp) && !/aposentadoria|invalidez|permanente/.test(esp) ? "aux_doenca" : "incapacidade";
     if (d.acidente === "Sim") n.acid.descricao = d.acidenteDet || "";
     n.comarca = d.cidade || "";
     n.local = d.kit_cidade || "Blumenau";
     if (d.kit_adv && M.ADVS[d.kit_adv]) { n.advs = [d.kit_adv]; n.intimAdv = d.kit_adv; }
     n.relato = [d.relato, d.pedidoTexto].filter(Boolean).join("\n\n");
     n.perito = M.tipos[n.tipo].perito || n.perito;
+    if (M.isLoas(n)) { n.rmi = SM; n.juizo = "jef"; }
     if (M.tipos[n.tipo].grupo) n.juizo = "jef";
     return n;
   }
@@ -105,7 +109,7 @@
 
   function render() {
     const T = M.tipos[D.tipo];
-    const ac = D.tipo === "aux_acidente", g = M.grupo(D);
+    const ac = D.tipo === "aux_acidente", g = M.grupo(D), lo = M.isLoas(D);
     $("#form").innerHTML = `
     <div class="card"><h2><span class="n">1</span>Cliente</h2>
       ${D.c.nome || D.manual ? `<div class="cli"><b>${esc(D.c.nome || "Novo cliente")}</b>${D.c.cpf ? ` · CPF ${esc(D.c.cpf)}` : ""}${D.c.cidade ? ` · ${esc(D.c.cidade)}/${esc(D.c.uf || "")}` : ""}<br><span class="muted">${D.fichaId ? "Dados da ficha de atendimento" : "Preenchido à mão"}</span>
@@ -147,31 +151,41 @@
       ${ac && D.acid.natureza === "qualquer" && D.juizo === "estadual" ? `<div class="aviso">Acidente de qualquer natureza (não do trabalho) costuma ser da Justiça Federal. Confira a competência.</div>` : ""}
       ${ac && D.acid.natureza === "trabalho" && D.juizo !== "estadual" ? `<div class="aviso">Acidente do trabalho é da Justiça Estadual (art. 109, I, da CF; Súmula 15 do STJ).</div>` : ""}
       <h3>INSS</h3>
-      ${ac ? "" : inp("situacao", "Situação no INSS", { sel: [["indeferido", "Requerimento indeferido"], ["cessado", "Benefício cessado"], ["nao", "Sem requerimento"]] })}
+      ${lo ? "" : ac ? "" : inp("situacao", "Situação no INSS", { sel: [["indeferido", "Requerimento indeferido"], ["cessado", "Benefício cessado"], ["nao", "Sem requerimento"]] })}
       <div class="g2">${inp("nb", "NB")}${ac || D.situacao === "cessado" ? inp("dcb", "Cessação do benefício (DCB)", { date: 1 }) : inp("der", "DER", { date: 1 })}</div>
       <div class="g2">${ac || D.situacao === "cessado" ? inp("dib0", "Início do benefício cessado", { date: 1 }) : ""}${ac || D.situacao === "cessado" ? inp("der", "DER (se houver)", { date: 1 }) : ""}</div>
-      ${ac ? "" : `<div class="g2">${inp("dataPericia", "Data da perícia do INSS", { date: 1 })}${inp("motivo", "Motivo do indeferimento / cessação")}</div>`}
+      ${ac ? "" : `<div class="g2">${inp("dataPericia", lo ? "Data da avaliação do INSS" : "Data da perícia do INSS", { date: 1 })}${inp("motivo", "Motivo do indeferimento / cessação")}</div>`}
+      ${lo ? `<div id="avisos">${M.avisos(D, hoje()).map(a => `<div class="aviso">${esc(a)}</div>`).join("")}</div>
+        <h3>Grupo familiar (mesmo teto) <button class="btn sm" data-a="addfam">+ Pessoa</button></h3>
+        ${inp("loas.rendaAutor", "Renda da própria parte Autora (se houver)")}
+        <div class="lst">${D.fam.map((m, i) => `<div class="it"><button class="btn x" data-a="delfam" data-i="${i}" title="Remover">✕</button>
+          <div class="g3">${inp(`fam.${i}.nome`, "Nome")}${inp(`fam.${i}.parentesco`, "Parentesco", { ph: "ex.: esposo, mãe" })}${inp(`fam.${i}.renda`, "Renda mensal")}</div>
+          <label class="ck"><input type="checkbox" data-k="fam.${i}.excluir"${m.excluir ? " checked" : ""}><span>Benefício de 1 salário mínimo de idoso ou pessoa com deficiência (não entra na conta, art. 20, § 14)</span></label></div>`).join("") || `<span class="muted">Inclua quem mora com a parte Autora, com a renda de cada um (CadÚnico).</span>`}</div>
+        <div class="muted">Renda per capita: <b>R$ ${esc(M.moeda(M.perCapita(D)))}</b></div>
+        ${inp("loas.moradia", "Moradia (opcional)", { ph: "ex.: a família mora de aluguel, pagando R$ 1.200,00 por mês" })}
+        ${inp("loas.gastos", "Gastos com saúde e cuidados (opcional)", { area: 1, ph: "ex.: a família gasta cerca de R$ 400,00 por mês com terapias e alimentação especial não fornecidas pelo SUS" })}
+        ${D.tipo !== "loas_idoso" ? ck("loas.avalMedicaOk", "A avaliação médica do INSS reconheceu impedimento de longo prazo") : ""}` : ""}
       <div class="muted">DIB pedida: <b id="dib">${esc(M.dt(M.dib(D), "falta a data"))}</b></div>
       ${ac ? `<h3>Acidente</h3>
         <div class="g2">${inp("acid.data", "Data do acidente", { date: 1 })}${inp("acid.natureza", "Natureza", { sel: [["trabalho", "Acidente do trabalho / doença profissional"], ["qualquer", "Acidente de qualquer natureza"]] })}</div>
         <div class="g2">${inp("acid.cat", "CAT emitida?", { sel: ["", "Sim", "Não"] })}${inp("acid.funcao", "Função na época")}</div>
         ${inp("acid.descricao", "Como foi o acidente (objetivo)", { area: 1 })}
         ${inp("acid.sequelas", "Sequelas", { area: 1, ph: "Ex.: perda parcial da mobilidade do punho direito (CID S62.3)" })}` : ""}
-      <h3>Atividade habitual</h3>
-      ${inp("ativ", "Atividade para a qual está incapacitado(a)", { ph: "ex.: operador de máquinas" })}
-      ${ac ? "" : inp("ativDetalhe", "O que a atividade exige (opcional)", { ph: "ex.: que exige esforço físico intenso, levantamento de peso e movimentos repetitivos" })}
-      ${ac ? "" : inp("limitacaoAtividade", "Por que não consegue exercê-la", { area: 1, ph: "ex.: sobretudo diante da natureza braçal do trabalho, que exige levantar peso e flexionar o tronco" })}
-      <h3>${ac ? "Lesões / CIDs" : "Patologias"} <button class="btn sm" data-a="addpat">+ Patologia</button></h3>
+      ${lo ? "" : `<h3>Atividade habitual</h3>
+      ${inp("ativ", "Atividade para a qual está incapacitado(a)", { ph: "ex.: operador de máquinas" })}`}
+      ${ac || lo ? "" : inp("ativDetalhe", "O que a atividade exige (opcional)", { ph: "ex.: que exige esforço físico intenso, levantamento de peso e movimentos repetitivos" })}
+      ${ac || lo ? "" : inp("limitacaoAtividade", "Por que não consegue exercê-la", { area: 1, ph: "ex.: sobretudo diante da natureza braçal do trabalho, que exige levantar peso e flexionar o tronco" })}
+      ${D.tipo === "loas_idoso" ? "" : `<h3>${ac ? "Lesões / CIDs" : "Patologias"} <button class="btn sm" data-a="addpat">+ Patologia</button></h3>
       <div class="lst">${D.pat.map((p, i) => `<div class="it"><button class="btn x" data-a="delpat" data-i="${i}" title="Remover">✕</button>
         <div class="g2" style="grid-template-columns:110px 1fr">${inp(`pat.${i}.cid`, "CID", { list: "cidl" })}${inp(`pat.${i}.nome`, "Patologia")}</div>
-        ${inp(`pat.${i}.sint`, "Sintomas e limitações", { area: 1 })}</div>`).join("") || `<span class="muted">Os CIDs encontrados nos laudos entram aqui sozinhos.</span>`}</div>
+        ${inp(`pat.${i}.sint`, "Sintomas e limitações", { area: 1 })}</div>`).join("") || `<span class="muted">Os CIDs encontrados nos laudos entram aqui sozinhos.</span>`}</div>`}
       <h3>Documentos médicos citados <button class="btn sm" data-a="adddoc">+ Documento</button></h3>
       <div class="lst">${D.docs.map((d, i) => `<div class="it"><button class="btn x" data-a="deldoc" data-i="${i}" title="Remover">✕</button>
         <div class="g2" style="grid-template-columns:150px 1fr">${inp(`docs.${i}.data`, "Data", { date: 1 })}${inp(`docs.${i}.tipo`, "Documento")}</div>
         ${inp(`docs.${i}.desc`, "Médico / especialidade / o que diz")}
         <label class="ck"><input type="checkbox" data-k="docs.${i}.usar"${d.usar !== false ? " checked" : ""}><span>Citar nos fatos</span></label></div>`).join("") || `<span class="muted">Laudos, atestados e exames lidos da pasta entram aqui.</span>`}</div>
-      <h3>Inconsistências da perícia do INSS (art. 129-A)</h3>
-      ${inp("incons", "", { area: 1, ph: "Em branco = texto padrão. Ex.: a perícia durou 5 minutos e não examinou a coluna; ignorou a ressonância de 20/01/2026..." })}
+      ${lo ? "" : `<h3>Inconsistências da perícia do INSS (art. 129-A)</h3>`}
+      ${lo ? "" : inp("incons", "", { area: 1, ph: "Em branco = texto padrão. Ex.: a perícia durou 5 minutos e não examinou a coluna; ignorou a ressonância de 20/01/2026..." })}
     </div>`}
 
     <div class="card"><h2><span class="n">5</span>Fatos</h2>
@@ -181,9 +195,9 @@
     </div>
 
     ${g !== "incapacidade" ? card6outro() : `    <div class="card"><h2><span class="n">6</span>Opções e pedidos</h2>
-      ${inp("perito", "Perícia com", { sel: M.ESPECIALIDADES })}
+      ${D.tipo === "loas_idoso" ? "" : inp("perito", "Perícia com", { sel: M.ESPECIALIDADES })}
       ${ck("op.gratuidade", "Justiça gratuita")}
-      ${ck("op.req129", "Tópico do art. 129-A da Lei 8.213/91", "Exigido pela Lei 14.331/2022 nas ações de benefício por incapacidade")}
+      ${lo ? "" : ck("op.req129", "Tópico do art. 129-A da Lei 8.213/91", "Exigido pela Lei 14.331/2022 nas ações de benefício por incapacidade")}
       ${ck("op.tutela", "Tutela de urgência")}
       ${D.tipo === "incapacidade" ? ck("op.subsAcid", "Pedido subsidiário de auxílio-acidente") + ck("op.condPessoais", "Condições pessoais (Súmula 47 da TNU)") + ck("op.retroDII", "Retroagir a DIB da aposentadoria à data de início da incapacidade") + ck("op.maj25", "Acréscimo de 25% (art. 45)") + ck("op.ec103", "Inconstitucionalidade do art. 26, § 2º, III, da EC 103/2019", "Atenção: o STF julgou a regra constitucional (Tema 1.300, dez/2025). Desmarcado por padrão.") : ""}
       ${ac ? ck("op.prescricao", "Tópico da prescrição (interrupção)") : ""}
@@ -192,7 +206,7 @@
     </div>`}
 
     <div class="card"><h2><span class="n">7</span>Valor da causa e assinatura</h2>
-      <div class="g2">${(g === "revisao" ? inp("rev.dif", "Diferença mensal estimada", { ph: "ex.: 320,00" }) : g === "tributario" ? inp(D.tipo === "irrf" ? "irr.retido" : D.tipo === "aviso_previo" ? "avi.valor" : "mat.valor", D.tipo === "irrf" ? "IR retido (valor da causa)" : "Valor descontado (a restituir)", { ph: "ex.: 1.250,00" }) : inp("rmi", ac ? "Valor mensal do auxílio-acidente (estimado)" : "Renda mensal estimada (RMI)", { ph: "ex.: 2.150,00" }))}${inp("valorCausa", "Valor da causa")}</div>
+      <div class="g2">${(g === "revisao" ? inp("rev.dif", "Diferença mensal estimada", { ph: "ex.: 320,00" }) : g === "tributario" ? inp(D.tipo === "irrf" ? "irr.retido" : D.tipo === "aviso_previo" ? "avi.valor" : "mat.valor", D.tipo === "irrf" ? "IR retido (valor da causa)" : "Valor descontado (a restituir)", { ph: "ex.: 1.250,00" }) : inp("rmi", lo ? "Valor do benefício (salário mínimo)" : ac ? "Valor mensal do auxílio-acidente (estimado)" : "Renda mensal estimada (RMI)", { ph: "ex.: 2.150,00" }))}${inp("valorCausa", "Valor da causa")}</div>
       <div class="row" style="margin-top:6px"><button class="btn sm" data-a="calc">Calcular estimativa</button><span class="muted" id="calc"></span></div>
       <div class="g2">${inp("local", "Cidade da assinatura")}${inp("data", "Data", { date: 1 })}</div>
       <label class="f">Advogados que assinam</label>
@@ -349,7 +363,7 @@
       const a = el.dataset.adv; D.advs = el.checked ? [...D.advs.filter(x => x !== a), a] : D.advs.filter(x => x !== a);
       D.advs.sort((x, y) => Object.keys(M.ADVS).indexOf(x) - Object.keys(M.ADVS).indexOf(y)); previa(); return;
     }
-    if (el.name === "tipo") { D.tipo = el.value; D.perito = M.tipos[D.tipo].perito || D.perito; if (M.tipos[D.tipo].grupo && D.juizo === "estadual") D.juizo = "jef"; if (!D.fatosEditado) D.fatos = ""; if (D.tipo === "aux_acidente" && D.juizo !== "estadual" && D.acid.natureza === "trabalho") D.juizo = "estadual"; render(); return; }
+    if (el.name === "tipo") { D.tipo = el.value; D.perito = M.tipos[D.tipo].perito || D.perito; if ((M.tipos[D.tipo].grupo || M.isLoas(D)) && D.juizo === "estadual") D.juizo = "jef"; if (M.isLoas(D)) { if (!D.rmi) D.rmi = SM; D.situacao = "indeferido"; } if (D.tipo === "loas_menor" && (!D.c.incapaz || D.c.incapaz === "Não")) D.c.incapaz = "Menor impúbere (representado)"; if (!D.fatosEditado) D.fatos = ""; if (D.tipo === "aux_acidente" && D.juizo !== "estadual" && D.acid.natureza === "trabalho") D.juizo = "estadual"; render(); return; }
     if (!k) return;
     const v = el.type === "checkbox" ? el.checked : el.value;
     set(D, k, v);
@@ -360,7 +374,7 @@
       cid10().then(t => { if (t[c] && !D.pat[i].nome) { D.pat[i].nome = t[c]; const n = document.querySelector(`[data-k="pat.${i}.nome"]`); if (n) n.value = t[c]; previa(); } });
       if (e.type === "input" && v.length >= 1) cid10().then(t => { const q = String(v).toUpperCase(); const dl = $("#cidl"); dl.innerHTML = Object.keys(t).filter(x => x.startsWith(q)).slice(0, 30).map(x => `<option value="${x}">${esc(t[x])}</option>`).join(""); });
     }
-    if (e.type === "change" && ["situacao", "juizo", "acid.natureza", "c.incapaz", "op.dano", "tipo", "rev.dib", "mat.fim", "avi.rescisao", "irr.pagamento", "op.jurosMora"].includes(k)) { render(); return; }
+    if (e.type === "change" && (["situacao", "juizo", "acid.natureza", "c.incapaz", "op.dano", "tipo", "rev.dib", "mat.fim", "avi.rescisao", "irr.pagamento", "op.jurosMora", "der", "rmi", "loas.rendaAutor", "c.nascimento"].includes(k) || /^fam\.\d+\.(renda|excluir)$/.test(k))) { render(); return; }
     const dibEl = $("#dib"); if (dibEl) dibEl.textContent = M.dt(M.dib(D), "falta a data");
     previa();
   }
@@ -369,10 +383,12 @@
     const b = e.target.closest("button"); if (!b) return;
     const a = b.dataset.a;
     if (b.dataset.ficha) { const f = FICHAS.find(x => x.id === b.dataset.ficha); if (f) { D = daFicha(f); lidos = []; render(); toast("Ficha carregada. Agora escolha a pasta do cliente."); } return; }
-    if (b.dataset.rasc) { try { const d = await store.abrir(b.dataset.rasc); if (d) { D = { ...novo(), ...d, op: { ...OPC, ...(d.op || {}) }, acid: { ...novo().acid, ...(d.acid || {}) }, rev: { ...novo().rev, ...(d.rev || {}) }, mat: { ...novo().mat, ...(d.mat || {}) }, avi: { ...novo().avi, ...(d.avi || {}) }, irr: { ...novo().irr, ...(d.irr || {}) } }; lidos = []; render(); toast("Rascunho aberto."); } } catch (err) { toast(err.message); } return; }
+    if (b.dataset.rasc) { try { const d = await store.abrir(b.dataset.rasc); if (d) { D = { ...novo(), ...d, op: { ...OPC, ...(d.op || {}) }, acid: { ...novo().acid, ...(d.acid || {}) }, rev: { ...novo().rev, ...(d.rev || {}) }, mat: { ...novo().mat, ...(d.mat || {}) }, avi: { ...novo().avi, ...(d.avi || {}) }, irr: { ...novo().irr, ...(d.irr || {}) }, loas: { ...novo().loas, ...(d.loas || {}) }, fam: d.fam || [] }; lidos = []; render(); toast("Rascunho aberto."); } } catch (err) { toast(err.message); } return; }
     if (!a) return;
     if (a === "trocar" || a === "novo") { if (a === "novo" || pergunta("Trocar o cliente? Os dados desta petição que não foram salvos se perdem.")) { D = novo(); lidos = []; render(); } }
     else if (a === "manual") { D.manual = true; render(); const n = document.querySelector('[data-k="c.nome"]'); n && n.focus(); }
+    else if (a === "addfam") { D.fam.push({ nome: "", parentesco: "", renda: "", excluir: false }); render(); }
+    else if (a === "delfam") { D.fam.splice(+b.dataset.i, 1); render(); }
     else if (a === "addcomp") { D.rev.comps.push({ comp: "", v1: "", v2: "" }); render(); }
     else if (a === "delcomp") { D.rev.comps.splice(+b.dataset.i, 1); render(); }
     else if (a === "addpat") { D.pat.push({ cid: "", nome: "", sint: "" }); render(); }
@@ -404,7 +420,7 @@
       const blob = await X.buildDocx(M.montar(D, hoje()), BASE + (DEMO ? "timbrado.json" : "timbrado.docx"));
       // sem acentos no nome do arquivo: alguns navegadores trocam o nome por "download" quando há acento
       const semAc = t => String(t).normalize("NFD").replace(/[\u0300-\u036f]/g, "").replace(/[^\w .-]/g, "").replace(/\s+/g, " ").trim();
-      const nome = `Inicial - ${semAc((D.c.nome || "cliente").toUpperCase())} - ${{ aux_doenca: "auxilio-doenca", incapacidade: "incapacidade", aux_acidente: "auxilio-acidente", concomitantes: "revisao concomitantes", sal_maternidade: "salario-maternidade", aviso_previo: "aviso previo indenizado", irrf: "IR atrasados INSS" }[D.tipo] || D.tipo}.docx`;
+      const nome = `Inicial - ${semAc((D.c.nome || "cliente").toUpperCase())} - ${{ aux_doenca: "auxilio-doenca", incapacidade: "incapacidade", aux_acidente: "auxilio-acidente", concomitantes: "revisao concomitantes", sal_maternidade: "salario-maternidade", aviso_previo: "aviso previo indenizado", irrf: "IR atrasados INSS", loas_idoso: "BPC idoso", loas_deficiente: "BPC deficiente", loas_menor: "BPC menor" }[D.tipo] || D.tipo}.docx`;
       if (DEMO && window.claude) {
         const dl = await window.claude.use("downloads");
         if (!dl) throw new Error("download indisponível nesta visualização");

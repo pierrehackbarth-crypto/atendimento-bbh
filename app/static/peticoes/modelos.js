@@ -159,7 +159,7 @@
     ],
 
     dano: D => [
-      { t: "p", x: `A atuação administrativa do INSS, ao deixar de conceder à parte Autora o benefício previdenciário a que tem direito, submeteu-a a situação de insegurança e vulnerabilidade, privando-a de verba de natureza alimentar${D.tipo === "aux_acidente" ? "" : " justamente no período em que está impossibilitada de trabalhar"} e obrigando-a a recorrer ao Poder Judiciário para ver assegurado direito amparado pela legislação previdenciária.` },
+      { t: "p", x: `A atuação administrativa do INSS, ao deixar de conceder à parte Autora o benefício ${isLoas(D) ? "assistencial" : "previdenciário"} a que tem direito, submeteu-a a situação de insegurança e vulnerabilidade, privando-a de verba de natureza alimentar${D.tipo === "aux_acidente" ? "" : isLoas(D) ? " destinada justamente a garantir o mínimo existencial" : " justamente no período em que está impossibilitada de trabalhar"} e obrigando-a a recorrer ao Poder Judiciário para ver assegurado direito amparado pela legislação ${isLoas(D) ? "assistencial" : "previdenciária"}.` },
       { t: "p", x: "A responsabilidade civil encontra amparo no art. 186 do Código Civil, segundo o qual aquele que, por ação ou omissão voluntária, negligência ou imprudência, violar direito e causar dano a outrem, ainda que exclusivamente moral, comete ato ilícito." },
       { t: "p", x: "Da mesma forma, o art. 37, § 6º, da CRFB/88 estabelece que as pessoas jurídicas de direito público respondem objetivamente pelos danos que seus agentes, nessa qualidade, causarem a terceiros, assegurado o direito de regresso contra o responsável nos casos de dolo ou culpa." },
       { t: "p", x: `Diante disso, restando comprovados os pressupostos da responsabilidade civil, requer a condenação do INSS ao pagamento de indenização por danos morais${num(D.op.danoValor) ? `, no valor de R$ ${moeda(num(D.op.danoValor))} (${extenso(num(D.op.danoValor))})` : ", em valor a ser arbitrado por Vossa Excelência, observados os princípios da razoabilidade e da proporcionalidade"}.` },
@@ -274,6 +274,92 @@
     },
   };
 
+  /* ---------------- BPC/LOAS (28/12/2026) ----------------
+     Seguem o fluxo das ações contra o INSS (perícia, documentos, tutela, dano moral), com grupo familiar e estudo social.
+     Modelos do escritório: LOAS IDOSO, LOAS - DEF e LOAS - TEA MENOR (2026), enxugados e atualizados (Lei 15.077/2024). */
+  const isLoas = D => /^loas_/.test(D.tipo);
+  const famRows = D => (D.fam || []).filter(m => m.nome || m.parentesco || m.renda);
+  const rendaFam = D => famRows(D).filter(m => !m.excluir).reduce((a, m) => a + num(m.renda), 0);
+  const nFam = D => 1 + famRows(D).length;
+  const quadroFamilia = D => ({
+    t: "tbl", head: ["Integrante", "Parentesco", "Renda mensal"], w: [4, 3, 3], boldFirst: 1,
+    rows: [[V(D.c.nome, "NOME"), "Parte Autora", num(D.loas.rendaAutor) ? rs(D.loas.rendaAutor) : "Sem renda"],
+      ...famRows(D).map(m => [V(m.nome, "NOME"), V(m.parentesco, "PARENTESCO"), num(m.renda) ? `${rs(m.renda)}${m.excluir ? " (benefício de 1 salário mínimo – excluído, art. 20, § 14)" : ""}` : "Sem renda"])],
+  });
+  const perCapita = D => (rendaFam(D) + num(D.loas.rendaAutor)) / nFam(D);
+
+  SEC.loasMiserabilidade = D => {
+    const sm = num(D.rmi) || 0, pc = perCapita(D);
+    return [
+      { t: "p", x: "O segundo requisito é não possuir meios de prover a própria manutenção nem de tê-la provida pela família (art. 203, V, da CRFB/88 e art. 20 da Lei 8.742/93). O grupo familiar é composto pelas pessoas que vivem sob o mesmo teto (art. 20, §§ 1º e 3º-A):" },
+      quadroFamilia(D),
+      { t: "p", x: `A renda mensal per capita do grupo é de ${pc || sm ? `aproximadamente R$ ${moeda(pc)}` : "[RENDA PER CAPITA]"}${sm ? `, o que corresponde a ${moeda(pc / sm * 100).replace(/,00$/, "")}% do salário mínimo` : ""}.${famRows(D).some(m => m.excluir) ? " Não se computa o benefício assistencial ou previdenciário de até um salário mínimo recebido por idoso ou pessoa com deficiência do grupo familiar (art. 20, § 14, da Lei 8.742/93; STF, RE 580.963, Tema 312)." : ""}` },
+      ...(sm && pc <= sm / 4 ? [{ t: "p", x: "A renda é inferior a 1/4 do salário mínimo, o que gera presunção absoluta de miserabilidade (art. 20, § 3º, da Lei 8.742/93; STJ, REsp 1.112.557/MG, Tema 185)." }] : [{ t: "p", x: "Ainda que a renda supere 1/4 do salário mínimo, o critério não é absoluto. O Supremo Tribunal Federal declarou a inconstitucionalidade parcial do art. 20, § 3º, da Lei 8.742/93 (RE 567.985, Tema 27), e o Superior Tribunal de Justiça fixou que a renda inferior a 1/4 gera presunção absoluta de miserabilidade, sem impedir que esta seja comprovada por outros meios (REsp 1.112.557/MG, Tema 185). A própria lei manda considerar outros elementos, como o grau da deficiência, a dependência de terceiros e o comprometimento do orçamento com gastos de saúde não fornecidos pelo SUS (art. 20, § 11, e art. 20-B da Lei 8.742/93)." }]),
+      ...(D.loas.gastos ? [{ t: "p", x: `No caso, ${D.loas.gastos.replace(/\.$/, "")}.` }] : []),
+      ...(D.loas.moradia ? [{ t: "p", x: `Quanto à moradia, ${D.loas.moradia.replace(/\.$/, "")}.` }] : []),
+      ...(sm && pc <= sm / 4 ? [] : [{ t: "p", x: "O TRF4 reconhece a vulnerabilidade quando a renda per capita não supera 1/2 salário mínimo:" },
+      { t: "cit", x: "[...] O critério objetivo de renda *per capita* de 1/4 do salário mínimo, previsto no art. 20, § 3º, da Lei nº 8.742/1993, foi declarado inconstitucional pelo STF (REs 567.985 e 580.963), permitindo a flexibilização. A renda familiar da autora, embora por vezes superior a 1/4, nunca excedeu 1/2 salário mínimo, patamar considerado razoável para a concessão do benefício assistencial. [...] (TRF4, AC 5008773-76.2024.4.04.7107, 6ª Turma, Relatora TAIS SCHILLING FERRAZ, julgado em 11/03/2026)" }]),
+      { t: "p", x: "A situação concreta do grupo familiar será confirmada pelo estudo socioeconômico, que desde já se requer." },
+    ];
+  };
+  const fundDeficiencia = (D, menor) => [
+    { t: "p", x: "Considera-se pessoa com deficiência aquela que tem impedimento de longo prazo, de natureza física, mental, intelectual ou sensorial, o qual, em interação com uma ou mais barreiras, pode obstruir sua participação plena e efetiva na sociedade em igualdade de condições com as demais pessoas (art. 20, § 2º, da Lei 8.742/93). Impedimento de longo prazo é o que produz efeitos pelo prazo mínimo de 2 (dois) anos (art. 20, § 10)." },
+    { t: "p", x: `A deficiência não exige incapacidade absoluta ou permanente, devendo ser aferida pelo modelo biopsicossocial, que considera a interação entre o impedimento e as barreiras enfrentadas${menor ? "" : " (Súmula 29 da TNU: a incapacidade para a vida independente inclui a impossibilidade de prover o próprio sustento)"}.` },
+    ...(menor ? [
+      { t: "p", x: "Para a criança e o adolescente menor de 16 anos, avalia-se a existência da deficiência e o seu impacto na limitação do desempenho de atividades e na restrição da participação social, compatíveis com a idade (art. 4º, § 1º, do Decreto 6.214/2007)." },
+      ...((D.pat || []).some(p => /^F84/i.test(p.cid || "")) ? [
+        { t: "p", x: "A pessoa com Transtorno do Espectro Autista é considerada pessoa com deficiência para todos os efeitos legais (art. 1º, § 2º, da Lei 12.764/2012). Nesse sentido, o TRF4:" },
+        { t: "cit", x: "DIREITO PREVIDENCIÁRIO E ASSISTENCIAL. APELAÇÃO CÍVEL. BENEFÍCIO DE PRESTAÇÃO CONTINUADA (BPC). AUTISMO INFANTIL. RECURSO PROVIDO. [...] 6. A jurisprudência do Superior Tribunal de Justiça (REsp n. 1.962.868/SP) corrobora que a legislação não elenca o grau de incapacidade para fins de configuração da deficiência, não cabendo ao intérprete impor requisitos mais rígidos do que os previstos em lei para a concessão do benefício. [...] O autismo infantil é legalmente reconhecido como deficiência para fins de concessão do Benefício de Prestação Continuada (BPC), devendo a avaliação considerar o modelo biopsicossocial e a interação entre os impedimentos e as barreiras sociais [...] (TRF4, AC 5001318-96.2025.4.04.7213, 9ª Turma, Relator PAULO AFONSO BRUM VAZ, julgado em 08/07/2026)" },
+      ] : []),
+    ] : [
+      { t: "cit", x: "PREVIDENCIÁRIO. BENEFÍCIO ASSISTENCIAL. [...] 3. O fato de a incapacidade ser temporária não afasta o direito à percepção do benefício assistencial, visto que a legislação não estabelece que a incapacidade seja irreversível. [...] (TRF4, AC 0005969-66.2013.404.9999, Quinta Turma, Relator Luiz Carlos de Castro Lugon, D.E. 29/11/2013)" },
+    ]),
+    { t: "p", x: `No caso, ${menor ? "a criança" : "a parte Autora"} apresenta ${patTexto(D) || "[PATOLOGIAS E CID]"}, conforme o quadro do item 1 e a documentação médica anexa, com impedimento que já perdura ou deve perdurar por mais de dois anos.${D.loas.avalMedicaOk ? " A própria avaliação médica do INSS reconheceu o impedimento de longo prazo, o que torna contraditório o indeferimento pelo critério da deficiência." : ""}` },
+  ];
+
+  const loasTipos = {
+    loas_idoso: {
+      loas: "idoso", nome: "BPC/LOAS – pessoa idosa", descricao: "Benefício assistencial ao idoso com 65 anos ou mais em situação de vulnerabilidade.",
+      perito: "", semPericia: 1,
+      titulo: () => "AÇÃO DE CONCESSÃO DE BENEFÍCIO DE PRESTAÇÃO CONTINUADA À PESSOA IDOSA – BPC/LOAS",
+      objeto: D => `A presente ação tem por objeto a concessão do **Benefício de Prestação Continuada à Pessoa Idosa – BPC/LOAS${nbTxt(D)}**, ${dibTexto(D)}, diante do preenchimento do requisito etário e da situação de vulnerabilidade socioeconômica, com o pagamento das parcelas vencidas e vincendas.`,
+      quadro: "loas",
+      fundamentos: D => [
+        { t: "h2", x: "DA PESSOA IDOSA" },
+        { t: "p", x: "O benefício de prestação continuada é a garantia de um salário mínimo mensal à pessoa idosa com 65 (sessenta e cinco) anos ou mais que comprove não possuir meios de prover a própria manutenção nem de tê-la provida por sua família (art. 203, V, da CRFB/88; art. 20 da Lei 8.742/93; art. 34 da Lei 10.741/2003)." },
+        { t: "p", x: `No caso, a parte Autora nasceu em ${dt(D.c.nascimento, "NASCIMENTO")} e contava ${idade(D.c.nascimento, dib(D)) != null ? `${idade(D.c.nascimento, dib(D))} anos` : "[IDADE]"} na data do requerimento, preenchendo o requisito etário.` },
+        { t: "h2", x: "DA MISERABILIDADE" }, ...SEC.loasMiserabilidade(D),
+      ],
+    },
+    loas_deficiente: {
+      loas: "deficiente", nome: "BPC/LOAS – pessoa com deficiência", descricao: "Benefício assistencial à pessoa com impedimento de longo prazo (2 anos ou mais) em situação de vulnerabilidade.",
+      perito: "Clínico geral",
+      titulo: () => "AÇÃO DE CONCESSÃO DE BENEFÍCIO DE PRESTAÇÃO CONTINUADA À PESSOA COM DEFICIÊNCIA – BPC/LOAS",
+      objeto: D => `A presente ação tem por objeto a concessão do **Benefício de Prestação Continuada à Pessoa com Deficiência – BPC/LOAS${nbTxt(D)}**, ${dibTexto(D)}, em razão do impedimento de longo prazo e da situação de vulnerabilidade social, com o pagamento das parcelas vencidas e vincendas.`,
+      quadro: "patologias",
+      fundamentos: D => [{ t: "h2", x: "DA DEFICIÊNCIA" }, ...fundDeficiencia(D, false), { t: "h2", x: "DA MISERABILIDADE" }, ...SEC.loasMiserabilidade(D)],
+    },
+    loas_menor: {
+      loas: "menor", nome: "BPC/LOAS – criança ou adolescente com deficiência (ex.: TEA)", descricao: "Benefício assistencial ao menor com deficiência, representado pelo responsável.",
+      perito: "Clínico geral",
+      titulo: () => "AÇÃO DE CONCESSÃO DE BENEFÍCIO DE PRESTAÇÃO CONTINUADA À PESSOA COM DEFICIÊNCIA – BPC/LOAS",
+      objeto: D => `A presente ação tem por objeto a concessão do **Benefício de Prestação Continuada à Pessoa com Deficiência – BPC/LOAS${nbTxt(D)}** em favor da parte Autora, ${String(D.c.incapaz || "").startsWith("Menor púbere") ? "menor púbere" : "menor impúbere"}${(D.pat || []).some(p => /^F84/i.test(p.cid || "")) ? " com Transtorno do Espectro Autista – TEA" : " com deficiência"}, ${dibTexto(D)}, com o pagamento das parcelas vencidas e vincendas.`,
+      quadro: "patologias",
+      fundamentos: D => [{ t: "h2", x: "DA DEFICIÊNCIA" }, ...fundDeficiencia(D, true), { t: "h2", x: "DA MISERABILIDADE" }, ...SEC.loasMiserabilidade(D)],
+    },
+  };
+  Object.values(loasTipos).forEach(T => {
+    T.pedidosMerito = D => [
+      { k: "d.1)", x: `Conceder o **BENEFÍCIO DE PRESTAÇÃO CONTINUADA – BPC/LOAS${T.loas === "idoso" ? " À PESSOA IDOSA" : " À PESSOA COM DEFICIÊNCIA"}**${nbTxt(D)}, ${dibTexto(D)}, no valor de um salário mínimo mensal;` },
+      { k: "d.2)", x: `Pagar as parcelas vencidas e vincendas, ${ENCARGOS};` },
+    ];
+  });
+  SEC.loasTutela = D => [
+    { t: "p", x: `A probabilidade do direito está demonstrada pela ${D.tipo === "loas_idoso" ? "prova da idade" : "documentação médica, que comprova o impedimento de longo prazo,"} e pelos documentos do Cadastro Único e do processo administrativo, que revelam a vulnerabilidade do grupo familiar. O perigo de dano decorre da natureza alimentar do benefício, destinado a garantir o mínimo existencial a quem não tem meios de prover a própria subsistência (art. 300 do CPC).` },
+    { t: "p", x: "Assim, requer a concessão da tutela de urgência, para que o INSS implante imediatamente o benefício, sob pena de multa diária." },
+  ];
+  Object.assign(tipos, loasTipos);
+
   /* ---------------- outros grupos de ação (28/12/2026) ----------------
      Peças que não são de incapacidade: sem perícia médica, sem patologias e com estrutura própria.
      Cada tipo traz grupo, reu, objeto, quadro, fatos, fundamentos e pedidosMerito; a montagem fica em montarOutro(). */
@@ -345,7 +431,7 @@
         t: "tbl", w: [4, 5], boldFirst: 1, rows: [
           ["CATEGORIA DE SEGURADA", V(D.mat.categoria, "CATEGORIA")],
           ["PERÍODO DO SALÁRIO-MATERNIDADE", `${dt(D.mat.inicio, "INÍCIO")} a ${dt(D.mat.fim, "FIM")}`],
-          ["NB (SE PAGO PELO INSS)", D.nb ? D.nb : "Não se aplica / [NB]"],
+          ["NB (SE PAGO PELO INSS)", D.nb ? D.nb : "Não se aplica (pago pelo empregador)"],
           ["QUEM DESCONTOU A CONTRIBUIÇÃO", V(D.mat.fonte, "EMPREGADOR OU INSS")],
           ["VALOR DESCONTADO", num(D.mat.valor) ? rs(D.mat.valor) : "A apurar (folhas de pagamento anexas)"],
         ],
@@ -520,6 +606,13 @@
       if (d && addAnos(d, 10) < h) A.push("Mais de 10 anos desde a DIB: confira a decadência (art. 103 da Lei 8.213/91), contada do primeiro dia do mês seguinte ao do primeiro pagamento.");
       if (d && d >= "2019-06-18") A.push("DIB depois da Lei 13.846/2019: a lei já manda somar. Confira na carta de concessão se o INSS realmente deixou de somar.");
     }
+    if (D.juizo === "jef" && num(D.valorCausa) > 60 * 1621) A.push("Valor da causa acima de 60 salários mínimos (R$ 97.260,00): no JEF, é preciso renunciar ao excedente ou propor na Vara Federal.");
+    if (isLoas(D)) {
+      if (D.tipo === "loas_idoso" && idade(D.c.nascimento, D.der) != null && idade(D.c.nascimento, D.der) < 65) A.push("Na DER a parte Autora tinha menos de 65 anos: confira a data pedida.");
+      const sm = num(D.rmi);
+      if (sm && perCapita(D) > sm / 2) A.push("Renda per capita acima de 1/2 salário mínimo: a chance cai muito. Desde a Lei 15.077/2024 a lei veda deduções não previstas (art. 20, § 3º-A). Foque em gastos com saúde não fornecidos pelo SUS (art. 20-B).");
+      if (D.juizo === "estadual") A.push("Competência delegada só vale se a comarca ficar a mais de 70 km de vara federal (art. 109, § 3º, da CF e Lei 13.876/2019).");
+    }
     if (D.tipo === "sal_maternidade") {
       const f = iso(D.mat && D.mat.fim);
       if (f && addAnos(f, 5) < h) A.push("Recolhimentos com mais de 5 anos estão prescritos (art. 168, I, do CTN). Só entram os dos últimos 5 anos.");
@@ -540,6 +633,12 @@
 
   /* ---------------- quadros do item 1 ---------------- */
   function quadro(D, kind) {
+    if (kind === "loas") return { t: "tbl", w: [4, 5], boldFirst: 1, rows: [
+      ["DATA DE NASCIMENTO", `${dt(D.c.nascimento, "NASCIMENTO")}${idade(D.c.nascimento) != null ? ` (${idade(D.c.nascimento)} anos)` : ""}`],
+      ["REQUERIMENTO", `NB ${V(D.nb, "NB")}, DER em ${dt(D.der, "DER")}`],
+      ["MOTIVO DO INDEFERIMENTO", V(D.motivo, "MOTIVO DO INDEFERIMENTO")],
+      ["GRUPO FAMILIAR", `${nFam(D)} pessoa(s), renda per capita de aproximadamente R$ ${moeda(perCapita(D))}`],
+    ] };
     if (kind === "acidente") {
       const a = D.acid || {};
       return {
@@ -564,6 +663,7 @@
   /* ---------------- fatos (rascunho a partir dos dados) ---------------- */
   function rascunhoFatos(D) {
     if ((tipos[D.tipo] || {}).grupo) return tipos[D.tipo].fatos(D);
+    if (isLoas(D)) return fatosLoas(D);
     const c = D.c || {}, id = idade(c.nascimento), P = [];
     const docs = (D.docs || []).filter(d => d.usar !== false && (d.data || d.desc));
     const docsTxt = lista(docs.map(d => `${(d.tipo || "documento médico").toLowerCase()}${d.data ? ` de ${dt(d.data)}` : ""}${d.desc ? ` (${d.desc})` : ""}`), "; ", "; e ");
@@ -589,6 +689,19 @@
     P.push(D.tipo === "aux_doenca"
       ? `Assim, diante da persistência das patologias e das limitações funcionais, busca a tutela jurisdicional para obter ${D.situacao === "cessado" ? "o restabelecimento" : "a concessão"} do benefício por incapacidade temporária, com o pagamento das parcelas devidas.`
       : `Assim, diante da persistência das patologias, das limitações funcionais e ${D.situacao === "cessado" ? "da cessação" : "do indeferimento"} administrativo, busca a tutela jurisdicional para obter ${D.situacao === "cessado" ? "o restabelecimento" : "a concessão"} do benefício por incapacidade temporária, com posterior conversão em aposentadoria por incapacidade permanente, caso constatada a incapacidade total e definitiva${D.op.subsAcid ? ", ou, subsidiariamente, a concessão de auxílio-acidente, caso reconhecida a redução permanente de sua capacidade laborativa" : ""}, com o pagamento das parcelas devidas.`);
+    return P.join("\n\n");
+  }
+
+  function fatosLoas(D) {
+    const c = D.c || {}, id = idade(c.nascimento), P = [], L = D.loas || {};
+    const docs = (D.docs || []).filter(d => d.usar !== false && (d.data || d.desc));
+    const docsTxt = lista(docs.map(d => `${(d.tipo || "documento médico").toLowerCase()}${d.data ? ` de ${dt(d.data)}` : ""}${d.desc ? ` (${d.desc})` : ""}`), "; ", "; e ");
+    if (D.tipo === "loas_idoso") P.push(`A parte Autora, nascida em ${dt(c.nascimento, "NASCIMENTO")}, tem ${id != null ? id : "[IDADE]"} anos de idade, preenchendo o requisito etário do benefício de prestação continuada à pessoa idosa.`);
+    else P.push(`${D.tipo === "loas_menor" ? `A parte Autora, criança${id != null ? ` de ${id} anos de idade` : ""}` : `A parte Autora${id != null ? `, com ${id} anos de idade` : ""}`}, é portadora de ${patTexto(D) || "[PATOLOGIAS E CID]"}${(D.pat || []).some(p => p.sint) ? `, que lhe ${(D.pat || []).filter(p => p.cid || p.nome).length > 1 ? "causam" : "causa"} ${lista((D.pat || []).map(p => (p.sint || "").replace(/\.$/, "").toLowerCase()).filter(Boolean), "; ", "; e ")}` : ""}${docsTxt ? `, conforme ${docsTxt}` : ""}.`);
+    P.push(`Em ${dt(D.der, "DER")}, requereu ao INSS o benefício de prestação continuada, sob o NB ${V(D.nb, "NB")}. O grupo familiar declarado é composto por ${nFam(D)} pessoa(s)${famRows(D).length ? `: a parte Autora e ${lista(famRows(D).map(m => `${(m.parentesco || "familiar").toLowerCase()}${m.nome ? ` ${m.nome}` : ""}${num(m.renda) ? `, com renda de ${rs(m.renda)}` : ", sem renda"}`))}` : ""}.`);
+    P.push(`O INSS indeferiu o benefício${D.dataPericia ? ` após avaliação realizada em ${dt(D.dataPericia)}` : ""}, sob o fundamento de ${V(D.motivo && D.motivo.replace(/\.$/, ""), "MOTIVO DO INDEFERIMENTO")}.${L.avalMedicaOk && D.tipo !== "loas_idoso" ? " A própria avaliação médica, contudo, reconheceu o impedimento de longo prazo." : ""}`);
+    if (L.gastos || L.moradia) P.push(`A renda do grupo familiar é insuficiente diante das despesas essenciais${L.moradia ? `: ${L.moradia.replace(/\.$/, "")}` : ""}${L.gastos ? `${L.moradia ? "; além disso, " : ": "}${L.gastos.replace(/\.$/, "")}` : ""}.`);
+    P.push("Assim, busca a tutela jurisdicional para obter a concessão do benefício de prestação continuada desde a DER, com o pagamento das parcelas devidas.");
     return P.join("\n\n");
   }
 
@@ -627,27 +740,31 @@
     if (D.tipo === "aux_acidente" && D.op.prescricao) { h("DA FORMA DE APLICAÇÃO DA PRESCRIÇÃO"); B.push(...SEC.prescricao(D)); }
     h("DOS FATOS");
     String(D.fatos || rascunhoFatos(D)).split(/\n\s*\n/).map(s => s.trim()).filter(Boolean).forEach(x => B.push({ t: "p", x }));
-    if (D.op.req129) { h("REQUISITOS DO ART. 129-A DA LEI 8.213/91"); B.push(...SEC.art129A(D)); }
+    if (D.op.req129 && !isLoas(D)) { h("REQUISITOS DO ART. 129-A DA LEI 8.213/91"); B.push(...SEC.art129A(D)); }
     h("FUNDAMENTOS JURÍDICOS");
     let k = 0; const nh = n;
     T.fundamentos(D).forEach(b => { if (b.t === "h2") { k++; B.push({ t: "h", x: `${nh}.${k} – ${b.x}` }); } else B.push(b); });
-    if (D.op.tutela) { h("TUTELA DE URGÊNCIA"); B.push(...SEC.tutela(D)); }
+    if (D.op.tutela) { h("TUTELA DE URGÊNCIA"); B.push(...(isLoas(D) ? SEC.loasTutela(D) : SEC.tutela(D))); }
     if (D.op.dano) { h("DANO MORAL"); B.push(...SEC.dano(D)); }
     h("DO PREQUESTIONAMENTO"); B.push(...SEC.prequestionamento(D));
     h("PEDIDOS");
     B.push({ t: "p", x: "Ante todo o exposto, a parte Autora requer que este Juízo determine:" });
     const L = "abcdefghijklmnopqrstuvwxyz"; let li = 0; const ped = x => B.push({ t: "ped", k: L[li++] + ")", x });
     ped("O recebimento e o deferimento da presente peça inaugural;");
+    if (isLoas(D)) ped(D.tipo === "loas_idoso" || (idade(D.c.nascimento) || 0) >= 60 ? "A prioridade na tramitação, por ser a parte Autora pessoa idosa (art. 1.048, I, do CPC e art. 71 da Lei 10.741/2003);" : "A prioridade na tramitação, por ser a parte Autora pessoa com deficiência (art. 9º, VII, da Lei 13.146/2015 e art. 1.048, I, do CPC);");
     if (D.op.gratuidade) ped("Os benefícios da Justiça Gratuita, por não poder a parte Autora demandar em juízo sem prejuízo do sustento próprio e de sua família;");
     if (D.op.tutela) ped("A concessão da tutela de urgência (art. 300 do CPC), determinando ao INSS a implantação imediata do benefício, sob pena de multa diária;");
-    ped(`A designação de exame médico-pericial com ${V(D.perito, "ESPECIALIDADE").toUpperCase()};`);
+    if (!T.semPericia) ped(`A designação de exame médico-pericial com ${V(D.perito, "ESPECIALIDADE").toUpperCase()};`);
+    if (isLoas(D)) ped("A realização de estudo socioeconômico por assistente social, para verificar as condições de vida do grupo familiar (art. 20, § 6º, da Lei 8.742/93);");
+    if (isLoas(D) && D.c.incapaz && D.c.incapaz !== "Não") ped("A intimação do Ministério Público Federal, por envolver interesse de incapaz (art. 178, II, do CPC);");
+    const letraMerito = L[li];
     ped(`O julgamento da demanda com **TOTAL PROCEDÊNCIA**, condenando a Autarquia Ré a:`);
-    T.pedidosMerito(D).forEach(p => B.push({ t: "sub", k: p.k, x: p.x }));
+    T.pedidosMerito(D).forEach(p => B.push({ t: "sub", k: p.k.replace(/^d\./, letraMerito + "."), x: p.x }));
     if (D.op.dano) ped(`Pagar indenização por danos morais${num(D.op.danoValor) ? ` no montante de R$ ${moeda(num(D.op.danoValor))} (${extenso(num(D.op.danoValor))})` : ", em valor a ser arbitrado por Vossa Excelência"};`);
     if (D.juizo !== "jef") ped("A condenação da parte Ré ao pagamento de custas processuais e honorários advocatícios, estes no montante de 20% sobre o valor da condenação, consoante o art. 85, § 2º, do CPC;");
     ped("A citação da Autarquia Ré por meio eletrônico, nos termos do art. 246, caput e § 2º, do CPC;");
-    ped("Em cumprimento ao art. 319, inciso VII, do CPC, a parte Autora informa que não tem interesse na audiência de conciliação, tendo em vista a necessidade de dilação probatória (perícia médica judicial);");
-    ped("A intimação da Autarquia Ré para que traga aos autos toda a documentação de que dispõe para esclarecimento da causa, em especial o processo administrativo, os laudos das perícias administrativas e o histórico de contribuições da parte Autora (arts. 396 e 400 do CPC; art. 11 da Lei 10.259/01);");
+    ped(`Em cumprimento ao art. 319, inciso VII, do CPC, a parte Autora informa que não tem interesse na audiência de conciliação, tendo em vista a necessidade de dilação probatória (${T.semPericia ? "estudo socioeconômico" : "perícia médica judicial"});`);
+    ped(`A intimação da Autarquia Ré para que traga aos autos toda a documentação de que dispõe para esclarecimento da causa, em especial o processo administrativo, ${isLoas(D) ? "as avaliações médica e social e os dados do Cadastro Único" : "os laudos das perícias administrativas e o histórico de contribuições da parte Autora"} (arts. 396 e 400 do CPC; art. 11 da Lei 10.259/01);`);
     const intim = ADVS[D.intimAdv] || ADVS["Jorge Buss"];
     ped(`Que todas as publicações, intimações e demais atos de comunicação processual sejam realizados exclusivamente em nome do advogado ${intim.replace(" - OAB/SC ", ", OAB/SC nº ")}, procurador regularmente constituído nos autos, nos termos do art. 272, § 5º, do CPC, com a devida anotação no sistema eletrônico de tramitação processual.`);
     const vc = num(D.valorCausa);
@@ -660,5 +777,5 @@
 
   const ESPECIALIDADES = ["Clínico geral", "Ortopedia", "Medicina do trabalho", "Psiquiatria", "Neurologia", "Cardiologia", "Oftalmologia", "Otorrinolaringologia", "Reumatologia", "Oncologia", "Pneumologia", "Endocrinologia", "Cirurgia vascular", "Fisiatria"];
 
-  G.PetModelos = { tipos, grupo, avisos, montar, rascunhoFatos, estimarValor, dib, ADVS, ESPECIALIDADES, extenso, moeda, num, dt, idade, addDias, qualificacao };
+  G.PetModelos = { tipos, grupo, avisos, isLoas, perCapita, montar, rascunhoFatos, estimarValor, dib, ADVS, ESPECIALIDADES, extenso, moeda, num, dt, idade, addDias, qualificacao };
 })(typeof window !== "undefined" ? window : globalThis);
