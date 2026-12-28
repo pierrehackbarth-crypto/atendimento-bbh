@@ -157,7 +157,7 @@
   const faltamTxt = d => { const n = diasAte(d); return n < 0 ? `venceu há ${pl(-n, "dia", "dias")}` : n === 0 ? "vence hoje" : `faltam ${pl(n, "dia", "dias")}`; };
   /* ---- workflow: funções, checklist e prazo de cada etapa ---- */
   const FUNCOES = [["gestao", "Gestão (distribui)"], ["recepcao", "Recepção"], ["atendimento", "Atende clientes"], ["administrativo", "Requerimentos INSS"],
-    ["inicial", "Petições iniciais"], ["correcao", "Correção de iniciais"], ["protocolo", "Protocolo judicial"], ["prazos", "Prazos"]];
+    ["inicial", "Petições iniciais"], ["correcao", "Correção de iniciais"], ["protocolo", "Protocolo judicial"], ["prazos", "Prazos judiciais"]];
   const FUNCAO_DA_ETAPA = { distribuicao: "administrativo", administrativo: "administrativo", inicial: "inicial", correcao: "correcao", protocolo: "protocolo", prestacao: "gestao" };
   const funcoesDe = u => ((S.config.funcoes || {})[u] || []);
   const destinoDe = c => c.etapa === "distribuicao" ? "administrativo" : c.etapa;   // ficha nova vai para o Administrativo
@@ -277,9 +277,9 @@
     const pj = meusPrazosJud().filter(p => p.dia <= somaDias(hoje(), 5)).length;
     const pdH = prazosDia().filter(p => p.dia === hoje()).length, pdA = prazosDia().length - pdH;
     const alertas = [
-      pdH && ["hoje", "erro", pl(pdH, "prazo vence hoje no Controle de Prazos", "prazos vencem hoje no Controle de Prazos")],
-      pdA && ["hoje", "erro", pl(pdA, "prazo atrasado no Controle de Prazos", "prazos atrasados no Controle de Prazos")],
-      atencao && ["hoje", "erro", pl(atencao, "prazo vencido ou em até 5 dias", "prazos vencidos ou em até 5 dias")],
+      pdH && ["hoje", "erro", pl(pdH, "prazo judicial vence hoje", "prazos judiciais vencem hoje")],
+      pdA && ["hoje", "erro", pl(pdA, "prazo judicial atrasado", "prazos judiciais atrasados")],
+      atencao && ["hoje", "erro", pl(atencao, "prazo administrativo de caso vencido ou em até 5 dias", "prazos administrativos de casos vencidos ou em até 5 dias")],
       pj && ["hoje", "erro", pl(pj, "prazo judicial seu nos próximos dias", "prazos judiciais seus nos próximos dias")],
       agHoje && ["agenda", "", pl(agHoje, "compromisso seu hoje", "compromissos seus hoje")],
       novos && ["minhas", "novo", pl(novos, "novidade para você", "novidades para você")],
@@ -357,7 +357,7 @@
     const r = S.prazosDia;
     if (!r) return "";
     const lk = mods().prazos ? `<a class="joia amarela" href="/prazos/"><i></i>Abrir o Controle de Prazos</a>` : "";
-    if (r.semAcesso) return `<div class="painel pdia"><div class="ph"><h2>Prazos do dia</h2></div><div class="vazio">Você tem a função Prazos, mas seu usuário não abre o Controle de Prazos. Peça ao administrador para liberar em Usuários e permissões.</div></div>`;
+    if (r.semAcesso) return `<div class="painel pdia"><div class="ph"><h2>Prazos judiciais do dia</h2></div><div class="vazio">Você tem a função Prazos judiciais, mas seu usuário não abre o Controle de Prazos. Peça ao administrador para liberar em Usuários e permissões.</div></div>`;
     const todos = prazosDia(), h = hoje();
     const temEq = !!r.equipe && todos.some(p => p.eq === r.equipe), temMeu = todos.some(p => p.meu);
     let f = pdFiltro(); if ((f === "eq" && !temEq) || (f === "meu" && !temMeu)) f = "";
@@ -369,10 +369,10 @@
       <div class="row"><span class="tag ${n > 0 ? "erro" : "aviso"}">${n > 0 ? `venceu ${dataBR(p.dia)} · há ${pl(n, "dia", "dias")}` : "vence hoje"}</span>${p.orig ? `<span class="tag livre">prorrogado (era ${dataBR(p.orig)})</span>` : ""}
       ${p.equipe ? `<span class="tag">${esc(p.equipe)}</span>` : `<span class="tag livre">equipe a definir</span>`}${p.resp ? `<span class="tag ${p.meu ? "ok" : ""}">${p.meu ? "você" : esc(p.resp)}${p.respAuto ? " (sugestão)" : ""}</span>` : `<span class="tag livre">sem responsável</span>`}</div></div>`; };
     const lista = (t, l) => l.length ? `<div class="bl"><h3>${t} <span class="qt">${l.length}</span></h3>${l.slice(0, 60).map(item).join("")}${l.length > 60 ? `<div class="muted">… e mais ${l.length - 60}. Veja todos no Controle de Prazos.</div>` : ""}</div>` : "";
-    return `<div class="painel pdia"><div class="ph"><h2>Prazos do dia · ${esc(dataLonga(h))}</h2>${lk}</div>
+    return `<div class="painel pdia"><div class="ph"><h2><span class="jd"></span>Prazos judiciais do dia · ${esc(dataLonga(h))}</h2>${lk}</div>
       ${todos.length ? `<div class="agchips">${ch("", "Todos", todos.length)}${temEq ? ch("eq", "Minha equipe", todos.filter(p => p.minhaEq).length) : ""}${temMeu ? ch("meu", "Só os meus", todos.filter(p => p.meu).length) : ""}</div>` : ""}
       ${lista("Vencem hoje", vh)}${lista("Atrasados", at)}
-      ${!xs.length ? `<div class="vazio">✓ ${todos.length ? "Nada neste filtro." : "Nenhum prazo pendente vence hoje e não há atrasados."}</div>` : ""}</div>`;
+      ${!xs.length ? `<div class="vazio">✓ ${todos.length ? "Nada neste filtro." : "Nenhum prazo judicial pendente vence hoje e não há atrasados."}</div>` : ""}</div>`;
   }
   function telaHoje() {
     const g = S.eu.gestor, h = hoje(), util = diaUtil(h);
@@ -392,11 +392,14 @@
     const cidadeHoje = S.eu.cidades.map(cid => { const xs = agenda().filter(a => a.cidade === cid && a.data === h);
       return xs.length ? `<div class="muted"><b>${esc(cid)} hoje:</b> ${pessoasDaCidade(cid).map(u => [u, xs.filter(a => a.usuario === u).length]).filter(x => x[1]).map(([u, n]) => `${esc(primeiro(u))} ${n}`).join(" · ")}</div>` : ""; }).join("");
     const bloco = (t, n, corpo, ir) => n ? `<div class="bl"><h3>${t} <span class="qt">${n}</span>${ir ? `<button class="lnk" data-ir="${ir}">ver tudo</button>` : ""}</h3>${corpo}</div>` : "";
-    const atencao = bloco("Prazos vencidos ou em até 5 dias", prazos.length, prazos.slice(0, 8).map(c => miniCaso(c, `<span class="tag ${vencido(c) ? "erro" : "aviso"}">${vencido(c) ? "venceu" : "prazo"} ${dataBR(c.prazo)}</span>${c.resp !== S.eu.id ? pessoa(c.resp) : ""}`)).join(""), g ? "lista" : "minhas")
-      + bloco("Seus prazos judiciais (Controle de Prazos)", pj.length, pj.slice(0, 8).map(miniPrazo).join("") + (mods().prazos ? `<a class="joia amarela" href="/prazos/"><i></i>Abrir o Controle de Prazos</a>` : ""))
+    /* prazos separados por natureza (28/12/2026): judiciais = joia amarela (Controle de Prazos); administrativos = INSS e casos do fluxo */
+    const secao = (cls, t, corpo) => corpo ? `<div class="secao ${cls}"><div class="st"><i></i>${t}</div>${corpo}</div>` : "";
+    const judiciais = bloco("Seus prazos judiciais (Controle de Prazos)", pj.length, pj.slice(0, 8).map(miniPrazo).join("") + (mods().prazos ? `<a class="joia amarela" href="/prazos/"><i></i>Abrir o Controle de Prazos</a>` : ""));
+    const administrativos = bloco("Prazos dos casos vencidos ou em até 5 dias", prazos.length, prazos.slice(0, 8).map(c => miniCaso(c, `<span class="tag ${vencido(c) ? "erro" : "aviso"}">${vencido(c) ? "venceu" : "prazo"} ${dataBR(c.prazo)}</span>${c.resp !== S.eu.id ? pessoa(c.resp) : ""}`)).join(""), g ? "lista" : "minhas")
       + bloco("Exigências do INSS (30 dias)", exig.length, exig.map(c => miniCaso(c, `<span class="tag ${diasAte(c.prazo) <= 7 ? "erro" : "aviso"}">${faltamTxt(c.prazo)}</span>${pessoa(c.resp)}`)).join(""))
       + bloco("Parados no INSS", parados.length, parados.slice(0, 6).map(c => { const [n, k, t] = parado(c); return miniCaso(c, `<span class="tag ${k}">${n} dias em análise · ${t}</span>`); }).join(""))
-      + bloco("Data para requerer chegando", requer.length, requer.map(c => miniCaso(c, `<span class="tag aviso">${diasAte(c.aguardar) <= 0 ? "já pode requerer" : "requerer em " + pl(diasAte(c.aguardar), "dia", "dias")} · ${dataBR(c.aguardar)}</span>`)).join(""))
+      + bloco("Data para requerer chegando", requer.length, requer.map(c => miniCaso(c, `<span class="tag aviso">${diasAte(c.aguardar) <= 0 ? "já pode requerer" : "requerer em " + pl(diasAte(c.aguardar), "dia", "dias")} · ${dataBR(c.aguardar)}</span>`)).join(""));
+    const atencao = secao("judicial", "Prazos judiciais", judiciais) + secao("administrativo", "Prazos administrativos (INSS e casos)", administrativos)
       + bloco("Novidades para você", novos.length, novos.slice(0, 6).map(c => miniCaso(c)).join(""), "minhas")
       + bloco("Pedidos de documento da sua cidade", fila.length, fila.slice(0, 4).map(p => `<div class="mini" data-ir="pedidos"><div><b>${esc(p.cliente)}</b><span class="muted"> · pedido por ${esc(primeiro(p.criadoPor))}</span></div><div class="muted">${esc(p.docs)}</div></div>`).join(""), "pedidos")
       + bloco("Pedidos seus que foram atendidos", resp.length, resp.slice(0, 4).map(p => `<div class="mini" data-ir="pedidos"><div><b>${esc(p.cliente)}</b><span class="muted"> · ${esc(p.cidade)}</span></div>${p.resposta ? `<div class="muted">${esc(p.resposta)}</div>` : ""}</div>`).join(""), "pedidos")

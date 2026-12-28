@@ -83,7 +83,7 @@ EXIGENCIA_DIAS = 30
 FUNCOES = ["gestao", "recepcao", "atendimento", "administrativo", "inicial", "correcao", "protocolo", "prazos"]
 FUNCOES_NOME = {"gestao": "Gestão (distribui)", "recepcao": "Recepção", "atendimento": "Atende clientes", "administrativo": "Requerimentos INSS",
                 "inicial": "Petições iniciais", "correcao": "Correção de iniciais", "protocolo": "Protocolo judicial",
-                "prazos": "Prazos"}  # Prazos: equipe do Controle de Prazos; o Meu Painel mostra os prazos do dia (28/12/2026)
+                "prazos": "Prazos judiciais"}  # equipe do Controle de Prazos (joia amarela); o Meu Painel mostra os prazos judiciais do dia (28/12/2026)
 FUNCOES_PADRAO = {  # pelo primeiro nome, como no painel de demonstração aprovado em 17/12/2026
     "Bruna": ["gestao", "inicial", "protocolo"], "Helena": ["administrativo"], "Lana": ["administrativo"], "Paula": ["inicial"],
     "Yasmin": ["recepcao", "inicial", "protocolo"], "Otavio": ["correcao", "atendimento"], "Pierre": ["correcao", "atendimento", "prazos"],
