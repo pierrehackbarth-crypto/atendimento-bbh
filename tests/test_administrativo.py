@@ -160,3 +160,44 @@ def test_importar_planilhas_da_helena(env, admin):
     assert por["Antonio Teste"]["servico"] == "Reabertura – APS tempo LC" and por["Antonio Teste"]["resp"] is None
     assert e["cumpridas"][0]["objeto"] == "AVALIAÇÃO SOCIAL"
     assert admin.post("/administrativo/api/importar", json={"tipo": "outra", "linhas": []}).status_code == 400
+
+
+def test_completar_cpf(env, admin, cb):
+    """Completar CPFs a partir de outros registros com o mesmo nome (pedido de 28/12/2026)."""
+    from app import administrativo_api as A
+    assert A.cpf_valido("123.456.789-09") and A.cpf_valido("12345678909")
+    assert not A.cpf_valido("111.111.111-11") and not A.cpf_valido("12345678900") and not A.cpf_valido("1234567890")
+    assert A.norm_nome("Ademar Schroeder,") == A.norm_nome("ADEMAR SCHRÖEDER") == "ademar schroeder"
+    (h, la), lana, helena = _helena_lana(env)
+    novo = lambda cli, cpf="": lana.post("/administrativo/api/casos", json={"cliente": cli, "cpf": cpf}).json()["id"]
+    alvo = novo("Ademar Schroeder,")          # sem CPF, 1 CPF em outro caso → preenche
+    novo("ADEMAR SCHRÖEDER", "123.456.789-09")
+    amb = novo("João Duplo")                  # 2 CPFs diferentes → ambíguo
+    novo("Joao Duplo", "529.982.247-25")
+    novo("JOÃO DUPLO", "111.444.777-35")
+    sem = novo("Ninguém Tem")                 # sem fonte
+    errado = novo("Maria Errada", "123.456.789-00")  # 11 dígitos com DV errado: nunca é trocado
+    novo("Maria Errada", "529.982.247-25")
+    pela_cumprida = novo("Carla Cumprida", "123")    # incompleto: completa pelo histórico de exigências cumpridas
+    r = lana.post("/administrativo/api/importar", json={"tipo": "cumpridas", "linhas": [{"protocolo": "1", "cliente": "carla cumprida", "cpf": "111.444.777-35", "texto": "x", "em": "2026-12-01"}]})
+    assert r.status_code == 200, r.text
+    from app import painel_api as P
+    antes = P.loja().estado["rev"]
+    s = lana.post("/administrativo/api/casos/completar-cpf", json={"simular": True}).json()
+    assert P.loja().estado["rev"] == antes  # simulação não grava
+    assert {p["id"]: p["fonte"] for p in s["preenchidos"]} == {alvo: "casos", pela_cumprida: "cumpridas"}
+    assert [a["casos"] for a in s["ambiguos"]] == [[amb]] and s["ambiguos"][0]["qtdCpfs"] == 2
+    assert [x["id"] for x in s["semFonte"]] == [sem]
+    for cpf in ("12345678909", "123.456.789-09", "11144477735", "529.982.247-25"):
+        assert cpf not in str(s)  # a resposta nunca traz CPF
+    # a Helena (exigências) também usa; quem não é do Administrativo nem da gestão, não
+    assert helena.post("/administrativo/api/casos/completar-cpf", json={}).status_code == 200
+    assert cb.post("/administrativo/api/casos/completar-cpf", json={}).status_code == 403
+    r = lana.post("/administrativo/api/casos/completar-cpf", json={"simular": False}).json()
+    assert r["simulado"] is False and len(r["preenchidos"]) == 2
+    casos = P.loja().estado["casos"]
+    assert casos[alvo]["cpf"] == "123.456.789-09" and casos[alvo]["hist"][-1]["a"] == "cpf"
+    assert casos[pela_cumprida]["cpf"] == "111.444.777-35" and casos[pela_cumprida]["hist"][-1]["antes"] == "123"
+    assert casos[amb]["cpf"] == "" and casos[sem]["cpf"] == "" and casos[errado]["cpf"] == "123.456.789-00"
+    # rodar de novo não acha mais nada para preencher
+    assert lana.post("/administrativo/api/casos/completar-cpf", json={"simular": True}).json()["preenchidos"] == []

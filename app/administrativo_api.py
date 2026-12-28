@@ -466,6 +466,88 @@ async def importar(request: Request, user=Depends(adm_user), db=Depends(get_db))
         return {"criados": criados, "atualizados": atualizados, "pulados": pulados}
 
 
+# ---------------------------------------------------------------- completar CPFs (pedido de 28/12/2026)
+FONTES_CPF = ("casos", "saidos", "cumpridas")
+
+
+def cpf_valido(v) -> bool:
+    """11 dígitos com os dois dígitos verificadores certos; sequências repetidas (000..., 111...) não valem."""
+    d = _cpf(v)
+    if len(d) != 11 or d == d[0] * 11:
+        return False
+    for n in (9, 10):
+        if (sum(int(d[i]) * (n + 1 - i) for i in range(n)) * 10) % 11 % 10 != int(d[n]):
+            return False
+    return True
+
+
+def norm_nome(s) -> str:
+    """Nome para comparar: sem acento, minúsculo, só letras e espaços ("Ademar Schroeder," = "ADEMAR SCHRÖEDER")."""
+    s = re.sub(r"[^a-z ]", " ", P._sem_acento(s))
+    return re.sub(r"\s+", " ", s).strip()
+
+
+def _plano_cpf(L) -> dict:
+    """Monta o que dá para completar. Alvo: caso do Administrativo cujo CPF não tem 11 dígitos (um CPF de 11 dígitos,
+    mesmo com dígito errado, nunca é trocado). Fonte: CPF válido de outro registro com o mesmo nome (outros casos do
+    Administrativo, casos que já saíram dele e o histórico de exigências cumpridas). Só preenche se o nome tiver
+    exatamente UM CPF; com mais de um, vai para conferência manual."""
+    casos = L.estado["casos"].values()
+    mapa: dict = {}
+    def junta(fonte, cli, cpf):
+        k = norm_nome(cli)
+        if k and cpf_valido(cpf):
+            mapa.setdefault(k, {}).setdefault(_cpf(cpf), set()).add(fonte)
+    for c in casos:
+        junta("casos" if c.get("etapa") == "administrativo" else "saidos", c.get("cliente"), c.get("cpf"))
+    for h in L.estado.get("adm_cumpridas") or []:
+        junta("cumpridas", h.get("cliente"), h.get("cpf"))
+    preencher, ambiguos, sem_fonte = [], {}, []
+    for c in casos:
+        if c.get("etapa") != "administrativo" or len(_cpf(c.get("cpf"))) == 11:
+            continue
+        k = norm_nome(c.get("cliente"))
+        achados = mapa.get(k) or {}
+        if len(achados) == 1:
+            cpf, fontes = next(iter(achados.items()))
+            fonte = next(f for f in FONTES_CPF if f in fontes)
+            preencher.append((c, cpf, fonte))
+        elif achados:
+            a = ambiguos.setdefault(k, {"cliente": c.get("cliente"), "casos": [], "qtdCpfs": len(achados),
+                                        "fontes": [f for f in FONTES_CPF if any(f in fs for fs in achados.values())]})
+            a["casos"].append(c["id"])
+        else:
+            sem_fonte.append({"id": c["id"], "cliente": c.get("cliente")})
+    return {"preencher": preencher, "ambiguos": list(ambiguos.values()), "semFonte": sem_fonte}
+
+
+@router.post("/casos/completar-cpf")
+async def completar_cpf(request: Request, user=Depends(adm_user), db=Depends(get_db)):
+    """Completa o CPF dos requerimentos sem CPF a partir de outros registros com o mesmo nome.
+    simular=true (padrão) só devolve o relatório. A resposta nunca traz CPF, só ids e nomes.
+    A busca no Tramitação depois de gravar é feita pela tela, caso a caso (rota /casos/{id}/tramitacao/buscar)."""
+    d = await P._corpo(request)
+    simular = d.get("simular", True) is not False
+    L = P.loja()
+    with L.trava:
+        cfgp, cfga = P._config(L, db), _cfg(L, db)
+        if not (P.gestor(user, cfgp) or user.id in (cfga.get("requerimentos") or []) or user.id in (cfga.get("exigencias") or [])):
+            raise HTTPException(403, "Só o Administrativo (ou a gestão) completa os CPFs")
+        plano = _plano_cpf(L)
+        if not simular and plano["preencher"]:
+            for c, cpf, fonte in plano["preencher"]:
+                antes = c.get("cpf") or ""
+                c["cpf"] = _cpf_fmt(cpf)
+                P._hist(c, user, "cpf", fonte=fonte, **({"antes": antes} if antes else {}))
+            L.gravar()
+            L.registrar(user, "adm_completar_cpf", n=len(plano["preencher"]))
+        return {
+            "simulado": simular,
+            "preenchidos": [{"id": c["id"], "cliente": c.get("cliente"), "fonte": f} for c, _, f in plano["preencher"]],
+            "ambiguos": plano["ambiguos"], "semFonte": plano["semFonte"],
+        }
+
+
 # ---------------------------------------------------------------- Tramitação Inteligente
 def _tram(tool, args):
     from . import tramitacao as T

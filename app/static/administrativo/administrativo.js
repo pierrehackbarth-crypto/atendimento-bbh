@@ -114,7 +114,7 @@
     <section class="hero"><div class="in">
       <h1>Processo Administrativo</h1>
       <div class="sub">Requerimentos iniciais do INSS (${esc(nomesCfg("requerimentos") || "Lana")}) · exigências e prazos administrativos (${esc(nomesCfg("exigencias") || "Helena")}) · Tramitação Inteligente ${S.tramitacaoConectado ? "conectado" : "<b>não conectado</b>"}</div>
-      <div class="acoes"><button class="btn primary" id="novo">+ Novo requerimento</button><button class="btn" id="importar">Importar planilhas de controle</button><a class="btn" href="/painel/">Abrir o Meu Painel</a></div>
+      <div class="acoes"><button class="btn primary" id="novo">+ Novo requerimento</button><button class="btn" id="importar">Importar planilhas de controle</button>${podeCompletar() ? `<button class="btn" id="completarCpf">Completar CPFs a partir de outros registros</button>` : ""}<a class="btn" href="/painel/">Abrir o Meu Painel</a></div>
       <div class="cont">
         <button data-ir="requerimentos" data-st="A fazer"><b>${qtd("A fazer")}</b><span>A fazer</span></button>
         <button data-ir="requerimentos" data-st="Faltam documentos"><b>${qtd("Faltam documentos")}</b><span>Faltam documentos</span></button>
@@ -285,6 +285,43 @@
         <div class="muted">${esc(x.servico || "")} · ${quando(x.em)}</div><pre>${esc(x.despacho || "")}</pre>
         <div class="row" style="margin-top:8px"><button class="btn sm" data-novo-prot="${esc(x.protocolo)}" data-novo-serv="${esc(x.servico || "")}">Abrir requerimento com este protocolo</button></div></div>`).join("")}</div>`;
   }
+  /* completar CPFs: requerimentos sem CPF recebem o CPF de outro registro com o mesmo nome (o servidor nunca devolve o CPF) */
+  const podeCompletar = () => S.eu.gestor || (S.config.requerimentos || []).includes(S.eu.id) || (S.config.exigencias || []).includes(S.eu.id);
+  const FONTE_CPF = { casos: "outro requerimento", saidos: "caso que já saiu do Administrativo", cumpridas: "exigências cumpridas" };
+  async function formCompletarCpf() {
+    let sim;
+    try { sim = await api("POST", "/casos/completar-cpf", { simular: true }); } catch (e) { toast(e.message, true); return; }
+    const podeTram = S.eu.tramitacao && S.tramitacaoConectado, n = sim.preenchidos.length;
+    modal(`<h2>Completar CPFs a partir de outros registros</h2>
+      <p class="muted">Simulação: nada foi gravado ainda. Só recebe o CPF o requerimento cujo nome tem exatamente um CPF válido em outro registro do THANOS. Nenhum CPF já preenchido é trocado.</p>
+      <p><b>${n}</b> requerimento(s) podem receber o CPF · <b>${sim.ambiguos.length}</b> nome(s) com mais de um CPF (conferir à mão) · <b>${sim.semFonte.length}</b> sem CPF em nenhum registro.</p>
+      ${n ? `<details><summary>Ver os ${n} que vão receber o CPF</summary><div class="hist">${sim.preenchidos.map(p => `<div>${esc(p.cliente)} <i>(de ${esc(FONTE_CPF[p.fonte] || p.fonte)})</i></div>`).join("")}</div></details>` : ""}
+      ${sim.ambiguos.length ? `<details open><summary>Conferir os ambíguos</summary><div class="hist">${sim.ambiguos.map(a => `<div>${esc(a.cliente)}: ${a.qtdCpfs} CPFs diferentes (${a.fontes.map(f => esc(FONTE_CPF[f] || f)).join(", ")}) ${a.casos.map(id => `<button class="btn sm" data-abrir="${esc(id)}">abrir</button>`).join(" ")}</div>`).join("")}</div></details>` : ""}
+      ${n && podeTram ? `<label style="display:block;margin-top:10px"><input type="checkbox" id="ccTram" checked> Já procurar cada um no Tramitação pelo CPF depois de gravar</label>` : ""}
+      ${n && !podeTram ? `<p class="muted">Depois de gravar, use “Achar no Tramitação pelo CPF” em cada caso${S.tramitacaoConectado ? "" : " (o Tramitação não está conectado)"}.</p>` : ""}
+      <div id="ccProg" class="muted"></div>
+      <div class="acts"><button class="btn" data-fechar>Fechar</button>${n ? `<button class="btn primary" id="ccOk">Gravar ${n} CPF(s)</button>` : ""}</div>`, () => {
+      document.querySelectorAll("#modalCorpo [data-abrir]").forEach(b => b.onclick = () => { fechar(); abrirCaso(b.dataset.abrir); });
+      const ok = $("#ccOk"); if (!ok) return;
+      ok.onclick = async () => {
+        ok.disabled = true; ok.textContent = "Gravando…";
+        const tram = $("#ccTram") && $("#ccTram").checked;
+        try {
+          const r = await api("POST", "/casos/completar-cpf", { simular: false });
+          let achou = 0, nao = 0, erro = "";
+          if (tram) for (let i = 0; i < r.preenchidos.length; i++) {
+            $("#ccProg").textContent = `Procurando no Tramitação: ${i + 1} de ${r.preenchidos.length}…`;
+            try { const t = await api("POST", "/casos/" + r.preenchidos[i].id + "/tramitacao/buscar"); (t.clientes || []).length ? achou++ : nao++; }
+            catch (e) { nao++; erro = e.message; if (/429|limite|muitas/i.test(e.message)) await new Promise(f => setTimeout(f, 3000)); }
+          }
+          fechar();
+          toast(`${r.preenchidos.length} CPF(s) gravados` + (tram ? ` · ${achou} achados no Tramitação, ${nao} não achados` + (erro ? ` (último erro: ${erro})` : "") : ""), !!erro);
+          await carregar();
+        } catch (e) { toast(e.message, true); ok.disabled = false; ok.textContent = `Gravar ${n} CPF(s)`; }
+      };
+    });
+  }
+
   function telaConfig() {
     const bloco = (k, t, d) => `<div class="quem" data-k="${k}"><b>${t}</b><div class="muted">${d}</div><div class="pess">${S.pessoas.map(p =>
       `<label><input type="checkbox" value="${esc(p.id)}" ${(S.config[k] || []).includes(p.id) ? "checked" : ""}>${esc(p.nome)}</label>`).join("")}</div></div>`;
@@ -303,6 +340,7 @@
     document.querySelectorAll("[data-novo-prot]").forEach(b => b.onclick = () => formNovo({ protocolo: b.dataset.novoProt, servico: b.dataset.novoServ }));
     const n = $("#novo"); if (n) n.onclick = () => formNovo();
     const im = $("#importar"); if (im) im.onclick = formImportar;
+    const cc = $("#completarCpf"); if (cc) cc.onclick = formCompletarCpf;
     const be = $("#baixarExi"); if (be) be.onclick = baixarExigencias;
     const m = $("#meus"); if (m) m.onchange = () => { FILTRO.meus = m.checked; desenhar(); };
     const q = $("#busca"); if (q) q.oninput = () => { FILTRO.q = q.value; clearTimeout(q.h); q.h = setTimeout(() => { desenhar(); const x = $("#busca"); x.focus(); x.setSelectionRange(x.value.length, x.value.length); }, 300); };
@@ -364,7 +402,7 @@
   function linhaHist(h) {
     const quem = h.u ? esc(primeiro(h.u)) : "Sistema";
     const t = { start: "abriu o caso", status: `mudou o status: ${esc(h.de || "")} → <b>${esc(h.para_status || "")}</b>`, inss: `e-mail do INSS: <b>${esc(h.status || "")}</b>`,
-      cumprida: `marcou como feito: ${esc(h.item || "")} ${esc((h.texto || "").slice(0, 80))}`, importado: `importou da planilha${h.para ? " para " + esc(primeiro(h.para)) : ""}`, atribuir: `passou para ${esc(primeiro(h.para))}${h.recado ? ` (${esc(h.recado)})` : ""}`, encaminhar: `encaminhou (${esc(h.etapaDe || "")} → ${esc(h.etapaPara || "")})`,
+      cumprida: `marcou como feito: ${esc(h.item || "")} ${esc((h.texto || "").slice(0, 80))}`, importado: `importou da planilha${h.para ? " para " + esc(primeiro(h.para)) : ""}`, cpf: `completou o CPF a partir de outro registro (${esc(FONTE_CPF[h.fonte] || h.fonte || "")})`, atribuir: `passou para ${esc(primeiro(h.para))}${h.recado ? ` (${esc(h.recado)})` : ""}`, encaminhar: `encaminhou (${esc(h.etapaDe || "")} → ${esc(h.etapaPara || "")})`,
       tramitacao: { criar: "criou o processo no Tramitação", vincular: "ligou ao processo do Tramitação", prazo: "lançou o prazo da exigência no Tramitação" }[h.tipo] || "Tramitação" }[h.a] || esc(h.a);
     return `<div>${quem} ${t}<br><i>${quando(h.t)}</i></div>`;
   }

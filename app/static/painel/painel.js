@@ -921,6 +921,7 @@
     else if (h.a === "auto") t = `passo automático: ${esc(etapa(h.etapaDe).nome)} → ${esc(etapa(h.etapaPara).nome)} (fila da gestão)`;
     else if (h.a === "atribuir") t = h.para ? `passou para ${esc(primeiro(h.para))}` : "deixou na fila da gestão";
     else if (h.a === "importado") t = `importou da planilha${h.para ? " para " + esc(primeiro(h.para)) : ""}`;
+    else if (h.a === "cpf") t = `completou o CPF a partir de outro registro (${esc({ casos: "outro requerimento", saidos: "caso que já saiu do Administrativo", cumpridas: "exigências cumpridas" }[h.fonte] || h.fonte || "")})`;
     else if (h.a === "ficha") t = "enviou a ficha do atendimento para a gestão";
     else if (h.a === "status") t = `status: ${esc(h.de)} → ${esc(h.para_status)}`;
     else if (h.a === "pedido") t = `pediu documento à cidade ${esc(h.cidade)}`;
