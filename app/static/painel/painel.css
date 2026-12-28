@@ -349,3 +349,9 @@ table.imp{font-size:13px}table.imp td{vertical-align:top}table.imp .st{margin-to
 .pdia .ph{display:flex;gap:10px;align-items:center;justify-content:space-between;flex-wrap:wrap}
 .pdia .agchips{margin:6px 0 0}
 .pdia .agchips button.on{border-color:#eab308;background:rgba(234,179,8,.18);color:#fff}
+.pdia h2 .jd{display:inline-block;width:12px;height:12px;border-radius:50%;background:#eab308;box-shadow:0 0 10px #eab308;margin-right:9px;vertical-align:1px}
+/* Precisa de atenção: prazos judiciais (amarelo) separados dos administrativos (laranja) */
+.secao{border-left:3px solid var(--sc);padding:2px 0 4px 12px;margin:14px 0 6px}
+.secao.judicial{--sc:#eab308}.secao.administrativo{--sc:#f97316}
+.secao .st{display:flex;align-items:center;gap:8px;font-weight:800;font-size:14px;color:#fff;margin-bottom:-8px}
+.secao .st i{width:10px;height:10px;border-radius:50%;background:var(--sc)}

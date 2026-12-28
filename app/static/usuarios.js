@@ -108,7 +108,7 @@ function editar(id) {
       <label>Papel<select data-role="${u.id}" id="r_${u.id}">${CAT.roles.map(r => `<option value="${r}" ${r === u.role ? "selected" : ""}>${PAPEL[r]}</option>`).join("")}</select></label>
       <label>Equipe nos prazos${eqSel("eq_" + u.id, u.prazos_equipe)}</label></div></div>
     ${PAINEL ? `<div class="sec"><h4><span class="joias"><i class="on j-roxa"></i></span>Meu Painel: cidade e funções no fluxo</h4>
-      <p class="muted">A cidade define a fila de pedidos de documento que a pessoa vê e a agenda; as funções dizem para que etapas ela aparece na hora de distribuir (a função Prazos mostra no Meu Painel os prazos do dia do Controle de Prazos). É o mesmo que a gestão vê em Meu Painel › Configurar.</p>
+      <p class="muted">A cidade define a fila de pedidos de documento que a pessoa vê e a agenda; as funções dizem para que etapas ela aparece na hora de distribuir (a função Prazos judiciais mostra no Meu Painel os prazos do dia do Controle de Prazos, a joia amarela; os prazos administrativos do INSS seguem nos casos). É o mesmo que a gestão vê em Meu Painel › Configurar.</p>
       <div><b>Cidade</b><div class="ck" id="pCid">${PAINEL.cidades.map(c => `<label><input type="checkbox" value="${esc(c)}" ${pp.cidades.includes(c) ? "checked" : ""}>${esc(c)}</label>`).join("") || '<span class="muted">Nenhuma cidade cadastrada no Meu Painel.</span>'}</div></div>
       <div><b>Funções</b><div class="ck" id="pFun">${PAINEL.funcoes.map(([k, n]) => `<label><input type="checkbox" value="${k}" ${pp.funcoes.includes(k) ? "checked" : ""}>${esc(n)}</label>`).join("")}</div></div></div>` : ""}
     <div class="sec"><h4>O que a pessoa acessa</h4>

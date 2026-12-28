@@ -117,7 +117,7 @@ def test_funcao_prazos_mostra_prazos_do_dia(admin, env):
     _cfg(admin, env)
     eu = admin.get("/painel/api/estado").json()["eu"]
     assert admin.get("/painel/api/estado").json()["prazosDia"] is None  # sem a função, nada
-    assert "prazos" in [k for k, _ in admin.get("/painel/api/pessoas").json()["funcoes"]]
+    assert ["prazos", "Prazos judiciais"] in admin.get("/painel/api/pessoas").json()["funcoes"]  # a chave fica "prazos": quem já tinha segue marcado
     r = admin.patch(f"/painel/api/pessoas/{eu['id']}", json={"funcoes": ["prazos"]})
     assert r.status_code == 200 and r.json()["funcoes"] == ["prazos"]
     admin.put("/prazos/api/config", json={"pessoas": [{"id": "pp1", "nome": eu["nome"].split()[0] + " Silva", "eq": 2}],
