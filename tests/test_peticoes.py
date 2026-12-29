@@ -82,3 +82,48 @@ console.log(JSON.stringify(out));
     assert {"aux_doenca", "incapacidade", "aux_acidente", "concomitantes", "sal_maternidade", "aviso_previo", "irrf", "loas_idoso", "loas_deficiente", "loas_menor"} <= set(r)
     for tipo, v in r.items():
         assert not v["undef"] and v["pedidos"], tipo
+
+
+def test_jurisprudencia_pelo_tramitacao(ca, monkeypatch):
+    from app import tramitacao
+    chamadas = []
+
+    def chamar(tool, args):
+        chamadas.append((tool, args))
+        assert tool == "jurisprudence"
+        if args["command"] == "search":
+            return {"total_results": 12, "page": args["page"], "total_pages": 3,
+                    "por_origem": {"TRF4": 10, "TNU": 2, "TJSP": 99},
+                    "results": [{"id": "IjE2Ig--abc", "title": "PREVIDENCIÁRIO.", "citacao": "TRF 4ª Região, 6ª Turma, AC 1",
+                                 "ementa": 'PREVIDENCIÁRIO. Súmula \\\\\\"20\\\\\\".', "origem": "TRF4", "data_julgamento": "19/08/2015",
+                                 "processo_numero": "1", "url": "https://planilha.tramitacaointeligente.com.br/jurisprudencia/x"},
+                                {"title": "sem id"}]}
+        return {"id": args["id"], "inteiro_teor": "VOTO ...", "inteiro_teor_pdf_url": None, "origem": "TRF4"}
+    monkeypatch.setattr(tramitacao, "chamar", chamar)
+
+    r = ca.post("/api/peticoes/jurisprudencia/buscar", json={"query": "auxílio-doença  laudo", "origem": "trf4, TNU", "page": 2, "sort": "recency"})
+    assert r.status_code == 200, r.text
+    d = r.json()
+    assert chamadas[0] == ("jurisprudence", {"command": "search", "query": "auxílio-doença laudo", "page": 2, "origem": "TRF4,TNU", "sort": "recency"})
+    assert d["total"] == 12 and d["pagina"] == 2 and d["paginas"] == 3 and d["porOrigem"] == {"TRF4": 10, "TNU": 2}
+    assert len(d["resultados"]) == 1 and d["resultados"][0]["ementa"] == 'PREVIDENCIÁRIO. Súmula "20".'
+    # sem tribunal = todos os judiciais (o Tramitação decide); tribunal fora da lista é recusado
+    assert ca.post("/api/peticoes/jurisprudencia/buscar", json={"query": "benefício assistencial"}).status_code == 200
+    assert "origem" not in chamadas[1][1]
+    assert ca.post("/api/peticoes/jurisprudencia/buscar", json={"query": "x y z", "origem": "CARF"}).status_code == 400
+    assert ca.post("/api/peticoes/jurisprudencia/buscar", json={"query": "ab"}).status_code == 400
+
+    t = ca.post("/api/peticoes/jurisprudencia/inteiro-teor", json={"id": "IjE2Ig--abc"}).json()
+    assert t["texto"] == "VOTO ..." and t["pdf"] is None
+    assert ca.post("/api/peticoes/jurisprudencia/inteiro-teor", json={"id": "../x"}).status_code == 400
+
+
+def test_jurisprudencia_sem_tramitacao_e_sem_permissao(ca, env):
+    from app import tramitacao
+    r = ca.post("/api/peticoes/jurisprudencia/buscar", json={"query": "auxílio-doença laudo"})
+    assert r.status_code == 503 and "Conectar" in r.json()["detail"]
+    assert tramitacao.estado()["conectado"] is False
+    _set("b@x.com", perms={"peticoes": False})
+    from app.main import app
+    c = login(TestClient(app), "b@x.com", "senha-segura-2")
+    assert c.post("/api/peticoes/jurisprudencia/buscar", json={"query": "auxílio-doença laudo"}).status_code == 403
