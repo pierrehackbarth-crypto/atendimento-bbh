@@ -63,6 +63,9 @@ async def lifespan(app):
         threading.Thread(target=worker.loop, args=(_stop,), daemon=True).start()
         # Meu Painel: busca automática dos e-mails do INSS na caixa vinculada (só se o administrador ligou)
         threading.Thread(target=laco_email, args=(_stop,), daemon=True).start()
+        # Processo Administrativo: exigências e situação do INSS (GerID) pelo Tramitação, a cada 2 horas
+        from .gerid import laco_gerid
+        threading.Thread(target=laco_gerid, args=(_stop,), daemon=True).start()
     yield
     _stop.set()
 

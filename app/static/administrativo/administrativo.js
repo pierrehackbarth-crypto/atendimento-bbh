@@ -114,7 +114,8 @@
     <section class="hero"><div class="in">
       <h1>Processo Administrativo</h1>
       <div class="sub">Requerimentos iniciais do INSS (${esc(nomesCfg("requerimentos") || "Lana")}) · exigências e prazos administrativos (${esc(nomesCfg("exigencias") || "Helena")}) · Tramitação Inteligente ${S.tramitacaoConectado ? "conectado" : "<b>não conectado</b>"}</div>
-      <div class="acoes"><button class="btn primary" id="novo">+ Novo requerimento</button><button class="btn" id="importar">Importar planilhas de controle</button>${podeCompletar() ? `<button class="btn" id="completarCpf">Completar CPFs a partir de outros registros</button>` : ""}<a class="btn" href="/painel/">Abrir o Meu Painel</a></div>
+      <div class="acoes"><button class="btn primary" id="novo">+ Novo requerimento</button><button class="btn" id="importar">Importar planilhas de controle</button>${podeCompletar() ? `<button class="btn" id="completarCpf">Completar CPFs a partir de outros registros</button>` : ""}${S.eu.tramitacao && S.tramitacaoConectado ? `<button class="btn" id="gerid">Buscar exigências no GerID</button>` : ""}<a class="btn" href="/painel/">Abrir o Meu Painel</a></div>
+      ${linhaGerid()}
       <div class="cont">
         <button data-ir="requerimentos" data-st="A fazer"><b>${qtd("A fazer")}</b><span>A fazer</span></button>
         <button data-ir="requerimentos" data-st="Faltam documentos"><b>${qtd("Faltam documentos")}</b><span>Faltam documentos</span></button>
@@ -130,6 +131,43 @@
       ${({ requerimentos: () => telaReq(req), exigencias: () => telaExi(exi), analise: () => telaAnalise(ana), resultados: () => telaRes(res), cumpridas: telaCumpridas, inss: telaInss, config: telaConfig })[ABA]()}
     </main>`;
     ligar();
+  }
+  /* ---------------- GerID (INSS) pelo Tramitação: exigências e situação dos requerimentos, só leitura ---------------- */
+  function linhaGerid() {
+    if (!S.tramitacaoConectado || !S.gerid) return "";
+    const g = S.gerid, r = g.ultimoResultado || {};
+    const auto = g.auto === false ? "busca automática desligada" : "busca automática a cada 2 horas (traz o que foi sincronizado pela extensão no GerID)";
+    if (g.ultimoErro) return `<div class="sub gerid">GerID: <b>erro na última busca</b> (${esc(g.ultimoErro)}) · ${auto}</div>`;
+    if (!g.ultima) return `<div class="sub gerid">GerID: ainda não buscado <button class="btn sm" id="geridAjuda">como sincronizar</button> · ${auto}</div>`;
+    return `<div class="sub gerid">GerID: última busca ${quando(g.ultima)} · ${r.exigencias || 0} exigência(s) e ${r.movimentos || 0} situação(ões) novas, ${r.casos || 0} caso(s) atualizados
+      ${g.jaVeio ? "" : ` · <b>nada veio do GerID até agora</b>`} <button class="btn sm" id="geridAjuda">${g.jaVeio ? "como sincronizar" : "o que fazer"}</button> · ${auto}</div>`;
+  }
+  function ajudaGerid(extra) {
+    const g = S.gerid || {}, podeAuto = S.eu.gestor || S.eu.admin;
+    modal(`<h2>Exigências do INSS pelo GerID</h2>
+      ${extra || ""}
+      <p>O THANOS lê do Tramitação Inteligente as <b>exigências do INSS</b> e a <b>situação dos requerimentos</b> que o Tramitação traz do GerID. Nada é gravado lá. Cada exigência entra no caso pelo protocolo, com o prazo de ${S.exigenciaDias} dias da ciência, e vai para ${esc(nomesCfg("exigencias") || "a pessoa das exigências")}. O que não tiver caso aparece em “E-mails do INSS sem caso”.</p>
+      <p>Quem leva os dados do GerID para o Tramitação é a <b>extensão do Tramitação Inteligente no Chrome</b>: ela só envia quando alguém sincroniza. A busca do THANOS (pelo botão ou a cada 2 horas) traz o que já foi sincronizado por lá.</p>
+      ${g.jaVeio ? "" : `<p><b>Até agora o Tramitação não mandou nada do GerID.</b> Para começar:</p>`}
+      <ol><li>No Chrome, instale a extensão “Tramitação Inteligente” (Chrome Web Store) e entre com o usuário do escritório no Tramitação.</li>
+      <li>Abra o GerID (sistema do INSS) e entre com o acesso de advogado.</li>
+      <li>Com o GerID aberto, clique no ícone da extensão e escolha <b>“Sincronizar com o Tramitação”</b>. A extensão envia a situação dos requerimentos e mostra quais entraram em exigência.</li>
+      <li>Volte aqui e clique em “Buscar exigências no GerID”.</li>
+      <li>Repita a sincronização com frequência (por exemplo, todo dia de manhã): exigência que não foi sincronizada não chega ao THANOS.</li></ol>
+      <p class="muted">A sincronização só funciona se a integração com o GerID estiver liberada para o escritório no Tramitação. Se a opção não aparecer na extensão, o suporte do Tramitação libera.</p>
+      ${podeAuto ? `<label style="display:block;margin-top:10px"><input type="checkbox" id="geridAuto" ${g.auto === false ? "" : "checked"}> Buscar sozinho a cada 2 horas</label>` : ""}
+      <div class="acts"><button class="btn" data-fechar>Fechar</button></div>`, () => {
+      const a = $("#geridAuto"); if (a) a.onchange = () => acao(() => api("PUT", "/gerid/config", { auto: a.checked }), a.checked ? "Busca automática ligada" : "Busca automática desligada");
+    });
+  }
+  async function buscarGerid() {
+    const b = $("#gerid"); if (b) { b.disabled = true; b.textContent = "Buscando no GerID…"; }
+    try {
+      const r = await api("POST", "/gerid/buscar");
+      await carregar();
+      const msg = `${r.exigencias} exigência(s) e ${r.movimentos} situação(ões) novas · ${r.casos} caso(s) atualizados` + (r.semCaso ? ` · ${r.semCaso} sem caso` : "") + (r.semProtocolo ? ` · ${r.semProtocolo} sem protocolo` : "");
+      if (!r.jaVeio) ajudaGerid(`<p class="tag aviso">Busca feita: ${esc(msg)}.</p>`); else toast(msg);
+    } catch (e) { toast(e.message, true); if (b) { b.disabled = false; b.textContent = "Buscar exigências no GerID"; } }
   }
   const nomesCfg = k => (S.config[k] || []).map(primeiro).join(", ");
 
@@ -341,6 +379,8 @@
     const n = $("#novo"); if (n) n.onclick = () => formNovo();
     const im = $("#importar"); if (im) im.onclick = formImportar;
     const cc = $("#completarCpf"); if (cc) cc.onclick = formCompletarCpf;
+    const gb = $("#gerid"); if (gb) gb.onclick = buscarGerid;
+    const ga = $("#geridAjuda"); if (ga) ga.onclick = () => ajudaGerid();
     const be = $("#baixarExi"); if (be) be.onclick = baixarExigencias;
     const m = $("#meus"); if (m) m.onchange = () => { FILTRO.meus = m.checked; desenhar(); };
     const q = $("#busca"); if (q) q.oninput = () => { FILTRO.q = q.value; clearTimeout(q.h); q.h = setTimeout(() => { desenhar(); const x = $("#busca"); x.focus(); x.setSelectionRange(x.value.length, x.value.length); }, 300); };
