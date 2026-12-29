@@ -167,28 +167,28 @@ async function boot() {
   const card = x => {
     const ATIVOS = {
       vermelha: [P.fichas_ver && `<a class="btn" href="/ficha/">Fichas de atendimento</a>`],
-      amarela: [P.prazos && `<a class="btn" href="/prazos/">Abrir os prazos</a>`],
+      amarela: [P.prazos && `<a class="btn" href="/prazos/">Abrir</a>`],
       verde: [P.financeiro && `<a class="btn" href="/financeiro/">RPV Bancos</a>`, P.financeiro_complemento && `<a class="btn" href="/financeiro/complemento/">Complemento Positivo</a>`],
       azul: [P.peticoes && `<a class="btn" href="/peticoes/">Nova petição inicial</a>`],
-      laranja: [P.administrativo && `<a class="btn" href="/administrativo/">Abrir o Processo Administrativo</a>`],
-      roxa: [P.painel && `<a class="btn" href="/painel/">Abrir o Meu Painel</a>`],
+      laranja: [P.administrativo && `<a class="btn" href="/administrativo/">Abrir</a>`],
+      roxa: [P.painel && `<a class="btn" href="/painel/">Abrir</a>`],
     };
-    if (!ATIVOS[x.k]) return `<article class="mod off" style="--c:${x.c};--c2:${x.c2}">${gem(x.c)}<div>
-      <span class="tag">Joia ${x.cor}</span><h2>${x.nome || "Módulo " + x.cor.toLowerCase()}</h2><p>${x.desc || "Reservado para um próximo módulo do THANOS."}</p><span class="soon">Em breve</span></div></article>`;
+    if (!ATIVOS[x.k]) return `<article class="mod off" style="--c:${x.c};--c2:${x.c2}">${gem(x.c, 88)}<div>
+      <span class="tag">Joia ${x.cor}</span><h2>${x.nome || "Módulo " + x.cor.toLowerCase()}</h2><div class="acts"><span class="soon">Em breve</span></div></div></article>`;
     const acts = ATIVOS[x.k].filter(Boolean);
-    return `<article class="mod on" style="--c:${x.c};--c2:${x.c2}">${gem(x.c)}<div>
-      <span class="tag">Joia ${x.cor}</span><h2>${x.nome}</h2><p>${x.desc}</p>
+    return `<article class="mod on" style="--c:${x.c};--c2:${x.c2}">${gem(x.c, 88)}<div>
+      <span class="tag">Joia ${x.cor}</span><h2>${x.nome}</h2>
       <div class="acts">${acts.join("") || `<span class="soon">Seu usuário ainda não tem acesso. Peça ao administrador.</span>`}</div></div></article>`;
   };
   $("#app").innerHTML = `<header class="top"><span class="logo gold">THANOS</span>
-    <div class="who">${U.role === "admin" ? `<a class="btn" href="/usuarios">Usuários</a>` : ""}<span>${esc(U.name)}</span><button class="btn" id="minhaSenha">Minha senha</button><button class="btn" id="sair">Sair</button></div></header>
-  <main class="wrap"><p class="hello">Olá, ${esc(String(U.name || "").split(" ")[0])}.</p><p class="sub">Escolha um módulo. Cada joia é uma parte do sistema.</p>
+    <div class="who">${U.role === "admin" ? `<a class="btn" href="/usuarios">Usuários</a>` : ""}<span class="nm">${esc(U.name)}</span><button class="btn" id="minhaSenha">Minha senha</button><button class="btn" id="sair">Sair</button></div></header>
+  <main class="wrap"><p class="hello">Olá, ${esc(String(U.name || "").split(" ")[0])}.</p>
   <div class="grid">${MODS.map(card).join("")}</div>
   <div class="foot" style="margin-top:40px"><small>© ${ANO} THANOS Sistemas Jurídicos · Buss &amp; Hackbarth Advogados</small></div></main>`;
   $("#minhaSenha").onclick = () => {
     const ov = document.createElement("div");
     ov.style.cssText = "position:fixed;inset:0;background:rgba(3,8,24,.75);display:flex;align-items:center;justify-content:center;z-index:50;padding:16px";
-    ov.innerHTML = `<form class="mod on" style="max-width:420px;width:100%;display:block;padding:22px">
+    ov.innerHTML = `<form class="mod on" style="max-width:420px;width:100%;display:block;padding:22px;text-align:left">
       <h2 style="margin-top:0">Trocar minha senha</h2>
       <label style="display:block;margin:8px 0 4px">Senha atual</label><input id="ms_atual" type="password" autocomplete="current-password" required style="width:100%;padding:8px">
       <label style="display:block;margin:10px 0 4px">Nova senha (10 ou mais, com letras e números)</label><input id="ms_nova" type="password" autocomplete="new-password" required minlength="10" style="width:100%;padding:8px">
