@@ -23,6 +23,7 @@ from . import protecao
 from .ficha_api import router as ficha_router
 from .admin_api import router as admin_router
 from .prazos_api import router as prazos_router
+from .prazos_publicacoes import router as publicacoes_router, laco_publicacoes
 from .financeiro_api import router as financeiro_router
 from .complemento_api import router as complemento_router
 from .auditoria_api import router as auditoria_router
@@ -63,6 +64,8 @@ async def lifespan(app):
         threading.Thread(target=worker.loop, args=(_stop,), daemon=True).start()
         # Meu Painel: busca automática dos e-mails do INSS na caixa vinculada (só se o administrador ligou)
         threading.Thread(target=laco_email, args=(_stop,), daemon=True).start()
+        # Prazos: publicações do Tramitação para conferência (só se o Tramitação estiver conectado)
+        threading.Thread(target=laco_publicacoes, args=(_stop,), daemon=True).start()
     yield
     _stop.set()
 
@@ -600,6 +603,7 @@ STATIC = os.path.join(os.path.dirname(__file__), "static")
 FICHA_DIR = os.path.join(STATIC, "ficha")
 app.include_router(ficha_router)
 app.include_router(admin_router)
+app.include_router(publicacoes_router)
 app.include_router(prazos_router)
 app.include_router(financeiro_router)
 app.include_router(complemento_router)
