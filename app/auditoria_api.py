@@ -156,6 +156,9 @@ ACOES_BD = {
     "ficha_revised": ("atendimento", "Salvou uma ficha de atendimento"), "ficha_ai_call": ("atendimento", "Usou a IA na ficha"),
     "ficha_asset_uploaded": ("atendimento", "Anexou um arquivo à ficha"), "ficha_asset_deleted": ("atendimento", "Removeu um arquivo da ficha"),
     "ficha_govbr_vista": ("atendimento", "Viu a senha do gov.br de um cliente"),
+    "assinatura_criada": ("atendimento", "Criou um envelope de assinatura no Tramitação (rascunho)"),
+    "assinatura_enviada": ("atendimento", "Enviou um envelope de assinatura ao cliente"),
+    "assinatura_cliente_cadastrado": ("atendimento", "Cadastrou um cliente no Tramitação (assinatura eletrônica)"),
     "peticao_salva": ("peticoes", "Salvou uma petição"), "peticao_excluida": ("peticoes", "Excluiu uma petição"),
     "chat_historico": ("acesso", "Abriu o histórico do chat (administrador)"),
 }

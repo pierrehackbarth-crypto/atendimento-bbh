@@ -189,6 +189,21 @@
   const prazosJud = () => S.prazosJud || [];
   /* função "Prazos": prazos do dia do Controle de Prazos (os que vencem hoje e os atrasados) */
   const prazosDia = () => (S.prazosDia && S.prazosDia.itens) || [];
+  /* assinatura eletrônica (Tramitação): envelopes do kit da ficha aguardando o cliente ou recém-assinados */
+  const assin = () => S.assinaturas || [];
+  const assFinal = () => assin().filter(r => r.status === "finalizado" && !r.visto);
+  async function apiAss(url) {
+    const r = await fetch("/api/assinaturas" + url, { method: "POST", credentials: "same-origin", headers: { "X-CSRF-Token": CSRF, "Content-Type": "application/json" }, body: "{}" });
+    const j = await r.json().catch(() => ({}));
+    if (!r.ok) throw new Error(typeof j.detail === "string" ? j.detail : ("Erro " + r.status));
+    return j;
+  }
+  const miniAss = r => { const fal = (r.signatarios || []).filter(x => !x.assinou).map(x => x.nome);
+    return `<div class="mini"><div><b>${esc(r.cliente || r.nome)}</b><span class="muted"> · ${esc(r.nome)}${r.criadoPor !== S.eu.id && r.criadoPorNome ? " · " + esc(r.criadoPorNome) : ""}</span>
+      ${r.status === "aguardando_assinaturas" && fal.length ? `<div class="muted">Falta assinar: ${esc(fal.join(", "))}</div>` : ""}</div>
+      <div class="row"><span class="tag ${r.status === "finalizado" ? "ok" : r.status === "rascunho" ? "livre" : "aviso"}">${esc(r.statusTxt)}</span>
+      ${r.url ? `<a class="btn sm" href="${esc(r.url)}" target="_blank" rel="noopener">Tramitação</a>` : ""}
+      ${r.status === "finalizado" ? `<button class="btn sm primary" data-ass-visto="${esc(r.id)}">Ciente</button>` : `<button class="btn sm" data-ass-atu="${esc(r.id)}">Atualizar</button>`}</div></div>`; };
   const idsPrazosDia = () => new Set(prazosDia().map(p => p.id));
   const meusPrazosJud = () => { const ja = idsPrazosDia(); return prazosJud().filter(p => p.meu && !ja.has(p.id)); };
   const PD_KEY = () => "painel-prazos-dia-" + S.eu.id;
@@ -266,7 +281,7 @@
     const atencao = S.casos.filter(c => c.etapa !== "encerrado" && (g || c.resp === S.eu.id) && (vencido(c) || pertoDoPrazo(c))).length;
     const respondidos = meusPedidos().filter(p => p.status === "atendido" && !p.visto).length;
     const agHoje = meusHoje().filter(a => a.status === "agendado" || a.status === "a fazer").length;
-    const nAv = avisosPend().length;
+    const nAv = avisosPend().length, nAssF = assFinal().length;
     const abas = [["hoje", "Hoje", 0], ["agenda", "Agenda", agHoje], ["minhas", "Minhas tarefas", m.length], ["pedidos", "Pedidos de documento", fila.length + respondidos], ["avisos", "Avisos ao cliente", nAv]];
     if (g) abas.push(["distribuir", "Distribuir", dist.length + fichasNovas().length], ["fluxo", "Fluxo", 0], ["lista", "Planilha", 0], ["quadro", "Quadro", 0]);
     const abas2 = [["inss", "E-mails do INSS", (S.inssSemCaso || []).length]];
@@ -288,6 +303,7 @@
       g && dist.length && ["distribuir", "", pl(dist.length, "caso a distribuir", "casos a distribuir")],
       fichasNovas().length && [g ? "distribuir" : "hoje", "novo", pl(fichasNovas().length, "ficha nova do atendimento sem caso", "fichas novas do atendimento sem caso")],
       nInss && ["hoje", "", pl(nInss, "alerta do INSS", "alertas do INSS")],
+      nAssF && ["hoje", "novo", pl(nAssF, "cliente terminou de assinar os documentos", "clientes terminaram de assinar os documentos")],
       nLemb && ["hoje", "novo", pl(nLemb, "lembrete de WhatsApp para enviar", "lembretes de WhatsApp para enviar")],
       nAv && ["avisos", "novo", pl(nAv, "cliente para avisar no WhatsApp (audiência, perícia, exigência ou documento)", "clientes para avisar no WhatsApp (audiência, perícia, exigência ou documento)")],
     ].filter(Boolean);
@@ -400,6 +416,7 @@
       + bloco("Parados no INSS", parados.length, parados.slice(0, 6).map(c => { const [n, k, t] = parado(c); return miniCaso(c, `<span class="tag ${k}">${n} dias em análise · ${t}</span>`); }).join(""))
       + bloco("Data para requerer chegando", requer.length, requer.map(c => miniCaso(c, `<span class="tag aviso">${diasAte(c.aguardar) <= 0 ? "já pode requerer" : "requerer em " + pl(diasAte(c.aguardar), "dia", "dias")} · ${dataBR(c.aguardar)}</span>`)).join(""));
     const atencao = secao("judicial", "Prazos judiciais", judiciais) + secao("administrativo", "Prazos administrativos (INSS e casos)", administrativos)
+      + bloco("Assinaturas eletrônicas (Tramitação)", assin().length, assFinal().concat(assin().filter(r => r.status !== "finalizado")).slice(0, 10).map(miniAss).join(""))
       + bloco("Novidades para você", novos.length, novos.slice(0, 6).map(c => miniCaso(c)).join(""), "minhas")
       + bloco("Pedidos de documento da sua cidade", fila.length, fila.slice(0, 4).map(p => `<div class="mini" data-ir="pedidos"><div><b>${esc(p.cliente)}</b><span class="muted"> · pedido por ${esc(primeiro(p.criadoPor))}</span></div><div class="muted">${esc(p.docs)}</div></div>`).join(""), "pedidos")
       + bloco("Pedidos seus que foram atendidos", resp.length, resp.slice(0, 4).map(p => `<div class="mini" data-ir="pedidos"><div><b>${esc(p.cliente)}</b><span class="muted"> · ${esc(p.cidade)}</span></div>${p.resposta ? `<div class="muted">${esc(p.resposta)}</div>` : ""}</div>`).join(""), "pedidos")
@@ -767,6 +784,8 @@
     });
     document.querySelectorAll("[data-prazos]").forEach(el => el.onclick = () => { if (mods().prazos) location.href = "/prazos/"; });
     document.querySelectorAll("[data-pdf]").forEach(b => b.onclick = () => { PD_F = b.dataset.pdf; try { localStorage.setItem(PD_KEY(), PD_F); } catch (_) {} desenhar(); });
+    document.querySelectorAll("[data-ass-visto]").forEach(b => b.onclick = e => { e.stopPropagation(); acao(() => apiAss(`/${encodeURIComponent(b.dataset.assVisto)}/visto`)); });
+    document.querySelectorAll("[data-ass-atu]").forEach(b => b.onclick = e => { e.stopPropagation(); acao(() => apiAss(`/${encodeURIComponent(b.dataset.assAtu)}/atualizar`), "Situação atualizada"); });
     document.querySelectorAll("[data-fthanos]").forEach(b => b.onclick = e => { e.stopPropagation(); fichaThanos(b.dataset.fthanos); });
     /* agenda */
     const na = $("#novoAg"); if (na) na.onclick = () => formAgenda({ data: diaUtil(hoje()) ? hoje() : segundaDe(hoje()) });

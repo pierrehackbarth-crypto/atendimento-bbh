@@ -148,6 +148,7 @@ def estado(user=Depends(adm_user), db=Depends(get_db)):
     L = P.loja()
     pessoas = sorted((P._publico(x) for x in db.scalars(select(User).where(User.active == True))), key=lambda x: x["nome"])  # noqa: E712
     from . import tramitacao as T
+    from . import gerid as G
     with L.trava:
         cfgp, cfga = P._config(L, db), _cfg(L, db)
         casos = [c for c in L.estado["casos"].values() if c.get("etapa") == "administrativo"]
@@ -163,7 +164,7 @@ def estado(user=Depends(adm_user), db=Depends(get_db)):
             "config": {"requerimentos": cfga.get("requerimentos") or [], "exigencias": cfga.get("exigencias") or [], "padrao": bool(cfga.get("padrao"))},
             "casos": casos, "saidos": saidos, "cumpridas": (L.estado.get("adm_cumpridas") or [])[-3000:], "inssSemCaso": L.estado.get("inss_sem_caso") or [],
             "avisosModelos": L.estado.get("avisos_modelos") or {},
-            "tramitacaoConectado": T.estado()["conectado"], "rev": L.estado["rev"],
+            "tramitacaoConectado": T.estado()["conectado"], "gerid": G.publico(L), "rev": L.estado["rev"],
         }
 
 
@@ -753,3 +754,29 @@ async def tram_prazo(cid: str, request: Request, user=Depends(adm_user), db=Depe
         L.gravar()
         L.registrar(user, "tram_prazo", caso=cid, cliente=caso.get("cliente"))
         return caso
+
+
+# ---------------------------------------------------------------- GerID (exigências e situação do INSS pelo Tramitação)
+@router.post("/gerid/buscar")
+def gerid_buscar(user=Depends(adm_user), db=Depends(get_db)):
+    """Traz do Tramitação as exigências e a situação dos requerimentos do GerID (só leitura) e aplica nos casos."""
+    if not has(user, "tramitacao"):
+        raise HTTPException(403, "Sem permissão: Tramitação Inteligente")
+    from . import gerid as G
+    r = G.sincronizar(user)
+    return {k: r[k] for k in ("exigencias", "movimentos", "semProtocolo", "jaVeio")} | {
+        "casos": len(r["atualizados"]), "semCaso": len(r["semCaso"])}
+
+
+@router.put("/gerid/config")
+async def gerid_config(request: Request, user=Depends(adm_user), db=Depends(get_db)):
+    d = await P._corpo(request)
+    L = P.loja()
+    from . import gerid as G
+    with L.trava:
+        if not (P.gestor(user, P._config(L, db)) or user.role == "admin"):
+            raise HTTPException(403, "Só a gestão liga ou desliga a busca automática")
+        G.cfg(L)["auto"] = bool(d.get("auto"))
+        L.gravar()
+        L.registrar(user, "gerid_auto", auto=bool(d.get("auto")))
+        return G.publico(L)

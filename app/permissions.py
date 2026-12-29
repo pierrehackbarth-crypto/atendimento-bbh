@@ -16,6 +16,7 @@ PERMS = {
     "base_clientes": ("Base de clientes", "Buscar clientes na base do escritório (17 mil cadastros)"),
     "ia": ("Usar IA", "Ler documentos e transcrições com a IA"),
     "tramitacao": ("Tramitação Inteligente", "Buscar cliente e processos no Tramitação"),
+    "assinatura": ("Assinatura eletrônica", "Mandar o kit da ficha para o cliente assinar pelo Tramitação (envelope) e acompanhar quem assinou"),
     "gravacao": ("Gravação e análise", "Usar o módulo de gravação, transcrição e análise de documentos"),
     "docs_sensiveis": ("Documentos médicos", "Abrir documentos médicos e outros sensíveis"),
     # módulo amarelo – Controle de Prazos
@@ -63,6 +64,8 @@ _FIN_PADRAO = {k: False for k in PERMS if k.startswith("financeiro")}
 _FIN_PADRAO["painel_gestor"] = False
 # processo administrativo: todos abrem; gravar no Tramitação (sistema de fora) o administrador libera pessoa por pessoa
 _FIN_PADRAO["administrativo_tramitacao"] = False
+# assinatura eletrônica: o envelope chega ao cliente; o administrador libera pessoa por pessoa
+_FIN_PADRAO["assinatura"] = False
 
 ROLE_DEFAULTS = {
     "advogado": {**{k: True for k in PERMS}, **_PRAZOS_PADRAO, **_FIN_PADRAO},

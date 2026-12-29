@@ -330,6 +330,20 @@ table.grid .z{color:var(--faint)}
 .fg input:not([type=checkbox]){min-width:0}
 
 .userbox a.btn{text-decoration:none}
+
+/* publicações do Tramitação (conferência) */
+.pubbar{display:flex;gap:10px;align-items:flex-end;flex-wrap:wrap;margin-bottom:12px}
+.pubbar .info{font-size:12.5px;color:var(--muted);margin-left:auto}
+.pubsum{display:flex;gap:8px;flex-wrap:wrap;margin-bottom:12px}
+.pubsum button{border:1px solid var(--line);background:var(--surface);border-radius:9px;padding:8px 12px;font-size:13px;display:flex;gap:8px;align-items:center;cursor:pointer}
+.pubsum button b{font-size:17px}
+.pubsum button[aria-pressed="true"]{border-color:var(--accent);background:var(--accent-soft)}
+table.pub td,table.pub th{text-align:left;white-space:normal;vertical-align:top}
+table.pub td.nw{white-space:nowrap}
+table.pub tr.conf td{opacity:.55}
+table.pub .proc{font-family:var(--f-mono);font-size:12.5px;font-weight:600;background:none;border:0;padding:0;color:inherit;cursor:pointer;border-bottom:1px dotted currentColor}
+table.pub .o{font-size:11.5px;color:var(--muted)}
+table.pub a{color:var(--accent)}
 </style>
 </head>
 <body>
@@ -350,6 +364,7 @@ table.grid .z{color:var(--faint)}
 
 <nav class="tabs wrap" id="tabs" hidden aria-label="Seções">
   <button type="button" data-tab="vPrazos" aria-selected="true">Prazos</button>
+  <button type="button" data-tab="vPub" id="tabPub" aria-selected="false">Publicações</button>
   <button type="button" data-tab="vProd" id="tabProd" aria-selected="false">Produtividade</button>
   <button type="button" data-tab="vUsers" id="tabUsers" aria-selected="false">Usuários e permissões</button>
 </nav>
@@ -411,6 +426,22 @@ table.grid .z{color:var(--faint)}
 </div>
 
 <main class="wrap" id="list" aria-live="polite"></main>
+</div>
+
+<div id="vPub" class="wrap view" hidden>
+  <div class="vhead">
+    <div><h2>Publicações do Tramitação</h2><p class="help">Conferência: as publicações que chegam ao Tramitação Inteligente (Diário de Justiça Eletrônico Nacional) são comparadas com os prazos deste controle. Não substitui a planilha do eproc. Marcar como conferida vale só aqui no THANOS; nada é alterado no Tramitação.</p></div>
+  </div>
+  <div class="pubbar">
+    <div class="fg"><label for="pubDe">Publicadas de</label><input type="date" id="pubDe"></div>
+    <div class="fg"><label for="pubAte">até</label><input type="date" id="pubAte"></div>
+    <div class="fg"><label for="pubTrib">Tribunal</label><select id="pubTrib"><option value="all">Todos</option></select></div>
+    <label class="ck" style="align-self:center"><input type="checkbox" id="pubConf"> Mostrar as já conferidas</label>
+    <button class="btn" type="button" id="pubBuscar">Buscar novas no Tramitação</button>
+    <span class="info" id="pubInfo"></span>
+  </div>
+  <div class="pubsum" id="pubSum"></div>
+  <div class="tblwrap"><table class="grid pub" id="pubTbl"></table></div>
 </div>
 
 <div id="vProd" class="wrap view" hidden>
@@ -1820,6 +1851,7 @@ function montarCabecalho(){
   $("#btnSenha").onclick = () => { $("#fSenha").reset(); $("#psMsg").innerHTML = ""; $("#dlgSenha").showModal(); };
   $("#tabs").hidden = false;
   $("#tabProd").hidden = !pode("relatorio");
+  $("#tabPub").hidden = false;
   $("#tabUsers").hidden = true; /* usuários, equipes e permissões agora ficam na tela Usuários do THANOS */
   /* na primeira vez, cada pessoa já abre vendo a própria equipe */
   try { if (u.equipe && !localStorage.getItem("bh-prazos-filtros")) { S.f.eq = String(u.equipe); syncFilterUI(); } } catch(e){}
@@ -1848,10 +1880,81 @@ $("#fSenha").addEventListener("submit", async (e) => {
 $("#tabs").addEventListener("click", (e) => {
   const b = e.target.closest("button[data-tab]"); if (!b) return;
   $$("#tabs button").forEach(x => x.setAttribute("aria-selected", x === b));
-  ["vPrazos", "vProd", "vUsers"].forEach(id => $("#" + id).hidden = id !== b.dataset.tab);
+  ["vPrazos", "vPub", "vProd", "vUsers"].forEach(id => $("#" + id).hidden = id !== b.dataset.tab);
   if (b.dataset.tab === "vProd") carregarProd();
+  if (b.dataset.tab === "vPub") carregarPub();
   if (b.dataset.tab === "vUsers") carregarUsuarios();
   if (b.dataset.tab === "vPrazos") scheduleRender();
+});
+
+/* ---- publicações do Tramitação (conferência com o controle) ---- */
+const PUB = { sit: "pend", dados: null };
+const PUB_SIT = { fora: ["Fora do controle", "late"], sem_prazo: ["Sem prazo novo", "today"], ok: ["No controle", "done"] };
+function pubPeriodo(){
+  if (!$("#pubAte").value) $("#pubAte").value = today();
+  if (!$("#pubDe").value) { const d = new Date(); d.setDate(d.getDate() - 15); $("#pubDe").value = isoLocal(d); }
+  return [$("#pubDe").value, $("#pubAte").value];
+}
+async function carregarPub(){
+  const [de, ate] = pubPeriodo();
+  try { PUB.dados = await api("GET", `api/publicacoes?de=${encodeURIComponent(de)}&ate=${encodeURIComponent(ate)}`); }
+  catch(e) { toast(e.message); return; }
+  const tribs = [...new Set(PUB.dados.itens.map(x => x.trib).filter(Boolean))].sort();
+  const sel = $("#pubTrib"), atual = sel.value;
+  sel.innerHTML = `<option value="all">Todos</option>` + tribs.map(t => `<option>${esc(t)}</option>`).join("");
+  sel.value = tribs.includes(atual) ? atual : "all";
+  desenharPub();
+}
+function desenharPub(){
+  const d = PUB.dados; if (!d) return;
+  const quando = d.ultima ? new Date(d.ultima).toLocaleString("pt-BR", { dateStyle: "short", timeStyle: "short" }) : "";
+  $("#pubInfo").innerHTML = !d.conectado ? `<span style="color:var(--late)">O Tramitação não está conectado. O administrador conecta em Usuários › Tramitação Inteligente.</span>`
+    : d.erro ? `<span style="color:var(--late)">Última busca falhou: ${esc(d.erro.msg)}</span>`
+    : quando ? `Última busca: ${esc(quando)} (${esc(d.ultimaPor || "")}). Busca automática a cada 6 horas.` : "Ainda não houve busca.";
+  const trib = $("#pubTrib").value, verConf = $("#pubConf").checked;
+  const base = d.itens.filter(x => trib === "all" || x.trib === trib);
+  const n = k => base.filter(x => k === "pend" ? x.situacao !== "ok" && !x.conferida : k === "all" || x.situacao === k).length;
+  const bt = (k, rot) => `<button type="button" data-sit="${k}" aria-pressed="${PUB.sit === k}"><b>${n(k)}</b>${rot}</button>`;
+  $("#pubSum").innerHTML = bt("pend", "A conferir") + bt("fora", "Fora do controle") + bt("sem_prazo", "Sem prazo novo") + bt("ok", "No controle") + bt("all", "Todas");
+  const lista = base.filter(x => PUB.sit === "pend" ? x.situacao !== "ok" && !x.conferida
+    : (PUB.sit === "all" || x.situacao === PUB.sit) && (verConf || !x.conferida || PUB.sit === "ok"));
+  if (!lista.length) { $("#pubTbl").innerHTML = `<tr><td>${d.itens.length ? "Nada neste filtro." : "Nenhuma publicação no período."}</td></tr>`; return; }
+  $("#pubTbl").innerHTML = `<thead><tr><th>Publicada</th><th>Início do prazo</th><th>Processo</th><th>Tribunal / órgão</th><th>No controle</th><th></th></tr></thead><tbody>` +
+    lista.slice(0, 1000).map(x => {
+      const [rot, cl] = PUB_SIT[x.situacao] || ["", ""];
+      const ctrl = x.situacao === "ok" ? `prazo em ${fmtBR(x.prazo)}` : x.situacao === "sem_prazo" ? `último prazo em ${fmtBR(x.prazo)}` : "nenhum prazo deste processo";
+      const conf = x.conferida ? `<div class="o">Conferida por ${esc(x.conferida.por)} em ${esc(new Date(x.conferida.em).toLocaleDateString("pt-BR"))}</div>` : "";
+      return `<tr class="${x.conferida ? "conf" : ""}"><td class="nw">${fmtBR(x.disp)}</td><td class="nw">${fmtBR(x.inicio)}</td>
+        <td class="nw"><button type="button" class="proc" data-proc="${esc(x.proc)}" title="Ver este processo nos prazos">${esc(x.proc)}</button>${x.cliente ? `<div class="o">${esc(x.cliente)}</div>` : ""}</td>
+        <td><b>${esc(x.trib)}</b><div class="o">${esc(x.orgao)}</div></td>
+        <td><span class="pill ${cl}">${rot}</span><div class="o">${ctrl}</div>${conf}</td>
+        <td class="nw">${x.url ? `<a href="${esc(x.url)}" target="_blank" rel="noopener noreferrer">Abrir no Tramitação</a><br>` : ""}${x.situacao !== "ok" ? `<button class="btn" type="button" data-conf="${x.id}" data-v="${x.conferida ? 0 : 1}" style="margin-top:6px">${x.conferida ? "Desfazer" : "Conferida"}</button>` : ""}</td></tr>`;
+    }).join("") + `</tbody>` + (lista.length > 1000 ? `<tfoot><tr><td colspan="6">Mostrando 1000 de ${lista.length}. Diminua o período.</td></tr></tfoot>` : "");
+}
+$("#pubSum").addEventListener("click", e => { const b = e.target.closest("button[data-sit]"); if (b) { PUB.sit = b.dataset.sit; desenharPub(); } });
+$("#pubTrib").addEventListener("change", desenharPub);
+$("#pubConf").addEventListener("change", desenharPub);
+$("#pubDe").addEventListener("change", carregarPub);
+$("#pubAte").addEventListener("change", carregarPub);
+$("#pubBuscar").addEventListener("click", async (e) => {
+  const b = e.currentTarget; b.disabled = true; const t = b.textContent; b.textContent = "Buscando…";
+  try { const r = await api("POST", "api/publicacoes/buscar"); toast(`${r.lidas} publicações lidas no Tramitação`); }
+  catch(err) { toast(err.message); }
+  b.disabled = false; b.textContent = t; carregarPub();
+});
+$("#pubTbl").addEventListener("click", async (e) => {
+  const c = e.target.closest("button[data-conf]");
+  if (c) {
+    try { await api("POST", `api/publicacoes/${c.dataset.conf}/conferida`, { conferida: c.dataset.v === "1" }); }
+    catch(err) { toast(err.message); return; }
+    return carregarPub();
+  }
+  const p = e.target.closest("button[data-proc]");
+  if (p) {
+    Object.assign(S.f, { per:"todos", eq:"all", resp:"all", st:"all", trib:"all", loc:"all", q: p.dataset.proc });
+    $("#fQ").value = S.f.q; syncFilterUI();
+    $('#tabs button[data-tab="vPrazos"]').click();
+  }
 });
 
 /* ---- produtividade ---- */

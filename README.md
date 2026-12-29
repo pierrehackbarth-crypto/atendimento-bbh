@@ -291,3 +291,21 @@ Botão redondo no canto inferior direito de todas as telas do THANOS, com o núm
 - Cada pessoa vê as mensagens dos últimos **30 dias** (`CHAT_DIAS_VISIVEIS` no `.env` muda o prazo). O **administrador** vê tudo e, no ícone do livro, o **histórico completo** de todas as conversas, inclusive as particulares; cada consulta dele ao histórico fica na Auditoria (sem o conteúdo).
 - O Meu Painel mostra as não lidas em "Precisa de atenção". Permissão "Usar o chat interno" (aberta por padrão) em Usuários.
 - Código: `app/chat_api.py`, `app/static/chat/`; o script entra em todas as páginas pela lista `SCRIPTS_GLOBAIS` de `app/main.py`.
+
+## Assinatura eletrônica do kit (Tramitação Inteligente)
+
+Na ficha, em "Documentos para assinatura", o botão **✍ Assinatura eletrônica** (permissão "Assinatura eletrônica",
+fechada por padrão) usa o conector do Tramitação já ligado em Usuários:
+
+1. acha o cliente no Tramitação pelo CPF (ou cadastra lá com os dados da ficha);
+2. **Criar envelope (rascunho)**: cada documento marcado no kit vira um documento do editor do Tramitação (ligado ao
+   cliente) e entra num envelope em rascunho, com o cliente como signatário (assinatura à mão, selfie e foto do
+   documento, ajustáveis). Nada chega ao cliente nesta etapa; dá para conferir no site do Tramitação;
+3. **Enviar ao cliente** (pede confirmação) manda o envelope para assinatura;
+4. o THANOS confere a cada 15 minutos os envelopes pendentes; o **Meu Painel** mostra os envelopes de quem criou
+   (a gestão e o administrador veem todos) e avisa quando o cliente terminou de assinar (botão "Ciente").
+
+Os documentos vão como texto (o editor do Tramitação não aceita imagem por aqui: saem sem o logo). O envio de PDFs ao
+Tramitação só funciona pelo navegador, na tela deles. Para usar os PDFs com o logo: **Baixar PDFs separados**, montar o
+envelope no site do Tramitação e depois **Acompanhar envelopes do cliente** (traz os envelopes dos últimos 60 dias).
+Os registros ficam em `data/assinaturas/assinaturas.json`. Código: `app/assinaturas_api.py`, `app/static/ficha-assinatura.js`.

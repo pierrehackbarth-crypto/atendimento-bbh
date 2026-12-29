@@ -23,6 +23,7 @@ from . import protecao
 from .ficha_api import router as ficha_router
 from .admin_api import router as admin_router
 from .prazos_api import router as prazos_router
+from .prazos_publicacoes import router as publicacoes_router, laco_publicacoes
 from .financeiro_api import router as financeiro_router
 from .complemento_api import router as complemento_router
 from .auditoria_api import router as auditoria_router
@@ -31,6 +32,7 @@ from .painel_api import router as painel_router, laco_email
 from .painel_agenda import router as painel_agenda_router
 from .painel_avisos import router as painel_avisos_router
 from .administrativo_api import router as administrativo_router
+from .assinaturas_api import router as assinaturas_router, laco as laco_assinaturas
 from .chat_api import router as chat_router
 from .avisos import router as avisos_router
 
@@ -63,6 +65,13 @@ async def lifespan(app):
         threading.Thread(target=worker.loop, args=(_stop,), daemon=True).start()
         # Meu Painel: busca automática dos e-mails do INSS na caixa vinculada (só se o administrador ligou)
         threading.Thread(target=laco_email, args=(_stop,), daemon=True).start()
+        # Prazos: publicações do Tramitação para conferência (só se o Tramitação estiver conectado)
+        threading.Thread(target=laco_publicacoes, args=(_stop,), daemon=True).start()
+        # Processo Administrativo: exigências e situação do INSS (GerID) pelo Tramitação, a cada 2 horas
+        from .gerid import laco_gerid
+        threading.Thread(target=laco_gerid, args=(_stop,), daemon=True).start()
+        # assinatura eletrônica: confere no Tramitação os envelopes que aguardam o cliente (a cada 15 minutos)
+        threading.Thread(target=laco_assinaturas, args=(_stop,), daemon=True).start()
     yield
     _stop.set()
 
@@ -600,6 +609,7 @@ STATIC = os.path.join(os.path.dirname(__file__), "static")
 FICHA_DIR = os.path.join(STATIC, "ficha")
 app.include_router(ficha_router)
 app.include_router(admin_router)
+app.include_router(publicacoes_router)
 app.include_router(prazos_router)
 app.include_router(financeiro_router)
 app.include_router(complemento_router)
@@ -609,6 +619,7 @@ app.include_router(painel_router)
 app.include_router(painel_agenda_router)
 app.include_router(painel_avisos_router)
 app.include_router(administrativo_router)
+app.include_router(assinaturas_router)
 app.include_router(chat_router)
 app.include_router(avisos_router)
 app.mount("/static", StaticFiles(directory=STATIC), name="static")
@@ -638,7 +649,7 @@ def ficha_page(request: Request, db=Depends(get_db)):
         from fastapi.responses import RedirectResponse
         return RedirectResponse("/?next=/ficha/", status_code=303)
     html = open(os.path.join(FICHA_DIR, "index.html"), encoding="utf-8").read()
-    shim = '<script src="/static/ficha-shim.js"></script>'
+    shim = '<script src="/static/ficha-shim.js"></script><script src="/static/ficha-assinatura.js" defer></script>'
     i = html.find("<meta charset")
     j = html.find(">", i) + 1 if i >= 0 else 0
     html = html[:j] + shim + html[j:]
