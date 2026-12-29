@@ -553,6 +553,19 @@
   Object.assign(tipos, outros);
   const grupo = D => (tipos[D.tipo] || {}).grupo || "incapacidade";
 
+  /* julgados escolhidos na busca de jurisprudência (Tramitação): citação com recuo de 4 cm, fonte 10.
+     O texto vem das ementas; marcas que o Word leria como formatação ou como dado faltando são neutralizadas. */
+  function limpaCit(t) {
+    return String(t || "").replace(/\*\*/g, "*").replace(/_+/g, " ").replace(/\[([^\]\n]*)\]/g, "($1)").replace(/[ \t]+/g, " ").trim();
+  }
+  function jurisBlocos(D) {
+    const js = (D.juris || []).filter(j => String(j.texto || "").trim());
+    if (!js.length) return [];
+    const B = [{ t: "p", x: js.length > 1 ? "Nesse sentido é a jurisprudência:" : "Nesse sentido já se decidiu:" }];
+    js.forEach(j => B.push({ t: "cit", x: limpaCit(j.texto) }));
+    return B;
+  }
+
   function montarOutro(D, hoje) {
     const T = tipos[D.tipo], B = [];
     let n = 0; const h = x => { n++; B.push({ t: "h", x: `${n} – ${x}` }); };
@@ -567,6 +580,7 @@
     h("FUNDAMENTOS JURÍDICOS");
     let k = 0; const nh = n;
     T.fundamentos(D).forEach(b => { if (b.t === "h2") { k++; B.push({ t: "h", x: `${nh}.${k} – ${b.x}` }); } else B.push(b); });
+    if (jurisBlocos(D).length) { k++; B.push({ t: "h", x: `${nh}.${k} – DA JURISPRUDÊNCIA` }, ...jurisBlocos(D)); }
     if (D.op.tutela && T.grupo === "revisao") {
       h("TUTELA DE URGÊNCIA");
       B.push({ t: "p", x: "A probabilidade do direito está demonstrada pela tese firmada no Tema 1.070 do STJ, de observância obrigatória, e o perigo de dano decorre do caráter alimentar do benefício, pago todos os meses em valor inferior ao devido. Requer, assim, a tutela de urgência (art. 300 do CPC) para a imediata revisão da renda mensal ou, ao menos, a sua concessão na sentença." });
@@ -744,6 +758,7 @@
     h("FUNDAMENTOS JURÍDICOS");
     let k = 0; const nh = n;
     T.fundamentos(D).forEach(b => { if (b.t === "h2") { k++; B.push({ t: "h", x: `${nh}.${k} – ${b.x}` }); } else B.push(b); });
+    if (jurisBlocos(D).length) { k++; B.push({ t: "h", x: `${nh}.${k} – DA JURISPRUDÊNCIA` }, ...jurisBlocos(D)); }
     if (D.op.tutela) { h("TUTELA DE URGÊNCIA"); B.push(...(isLoas(D) ? SEC.loasTutela(D) : SEC.tutela(D))); }
     if (D.op.dano) { h("DANO MORAL"); B.push(...SEC.dano(D)); }
     h("DO PREQUESTIONAMENTO"); B.push(...SEC.prequestionamento(D));
@@ -777,5 +792,5 @@
 
   const ESPECIALIDADES = ["Clínico geral", "Ortopedia", "Medicina do trabalho", "Psiquiatria", "Neurologia", "Cardiologia", "Oftalmologia", "Otorrinolaringologia", "Reumatologia", "Oncologia", "Pneumologia", "Endocrinologia", "Cirurgia vascular", "Fisiatria"];
 
-  G.PetModelos = { tipos, grupo, avisos, isLoas, perCapita, montar, rascunhoFatos, estimarValor, dib, ADVS, ESPECIALIDADES, extenso, moeda, num, dt, idade, addDias, qualificacao };
+  G.PetModelos = { jurisBlocos, limpaCit, tipos, grupo, avisos, isLoas, perCapita, montar, rascunhoFatos, estimarValor, dib, ADVS, ESPECIALIDADES, extenso, moeda, num, dt, idade, addDias, qualificacao };
 })(typeof window !== "undefined" ? window : globalThis);

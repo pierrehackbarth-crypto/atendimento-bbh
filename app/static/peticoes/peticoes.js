@@ -32,10 +32,12 @@
       irr: { origem: "", de: "", ate: "", pagamento: "", bruto: "", juros: "", retido: "", renda: "" },
       perito: "Clínico geral", op: { ...OPC }, rmi: "", valorCausa: "", local: "Blumenau", data: "",
       advs: ["Jorge Buss"], intimAdv: "Jorge Buss", relato: "", arquivos: [],
+      juris: [], jq: "", jo: null, js: "relevancy",  // jo null = tribunal sugerido pelo tipo/juízo; "" = todos
     };
   }
   const SM = "1.621,00";  // salário mínimo de 2026 (valor do BPC)
   let D = novo(), ME = null, CSRF = "", FICHAS = [], CID = null, lidos = [];
+  let JR = null;  // última busca de jurisprudência {q, o, s, pagina, paginas, total, resultados, carregando, erro}
 
   const get = (o, p) => p.split(".").reduce((a, k) => a == null ? a : a[k], o);
   const set = (o, p, v) => { const ks = p.split("."); let a = o; ks.slice(0, -1).forEach(k => { if (a[k] == null || typeof a[k] !== "object") a[k] = {}; a = a[k]; }); a[ks[ks.length - 1]] = v; };
@@ -64,6 +66,14 @@
     abrir: async id => (await api("/api/peticoes/rascunhos/" + encodeURIComponent(id))).data,
     salvar: (id, d) => api("/api/peticoes/rascunhos/" + encodeURIComponent(id), { method: "PUT", json: d }),
     excluir: id => api("/api/peticoes/rascunhos/" + encodeURIComponent(id), { method: "DELETE" }),
+  };
+  /* jurisprudência pelo Tramitação Inteligente (no servidor); a demonstração usa exemplos fixos */
+  const juris = DEMO ? {
+    buscar: async b => { if (!DEMO.juris) throw new Error("busca indisponível na demonstração"); return DEMO.juris(b); },
+    teor: async id => { const r = DEMO.jurisTeor && DEMO.jurisTeor(id); if (!r) throw new Error("inteiro teor indisponível na demonstração"); return r; },
+  } : {
+    buscar: b => api("/api/peticoes/jurisprudencia/buscar", { method: "POST", json: b }),
+    teor: id => api("/api/peticoes/jurisprudencia/inteiro-teor", { method: "POST", json: { id } }),
   };
 
   async function cid10() {
@@ -205,7 +215,9 @@
       ${D.op.dano ? inp("op.danoValor", "Valor do dano moral (em branco = a arbitrar)", { ph: "ex.: 45.540,00" }) : ""}
     </div>`}
 
-    <div class="card"><h2><span class="n">7</span>Valor da causa e assinatura</h2>
+    ${cardJuris()}
+
+    <div class="card"><h2><span class="n">8</span>Valor da causa e assinatura</h2>
       <div class="g2">${(g === "revisao" ? inp("rev.dif", "Diferença mensal estimada", { ph: "ex.: 320,00" }) : g === "tributario" ? inp(D.tipo === "irrf" ? "irr.retido" : D.tipo === "aviso_previo" ? "avi.valor" : "mat.valor", D.tipo === "irrf" ? "IR retido (valor da causa)" : "Valor descontado (a restituir)", { ph: "ex.: 1.250,00" }) : inp("rmi", lo ? "Valor do benefício (salário mínimo)" : ac ? "Valor mensal do auxílio-acidente (estimado)" : "Renda mensal estimada (RMI)", { ph: "ex.: 2.150,00" }))}${inp("valorCausa", "Valor da causa")}</div>
       <div class="row" style="margin-top:6px"><button class="btn sm" data-a="calc">Calcular estimativa</button><span class="muted" id="calc"></span></div>
       <div class="g2">${inp("local", "Cidade da assinatura")}${inp("data", "Data", { date: 1 })}</div>
@@ -266,6 +278,65 @@
       ${D.tipo === "irrf" ? ck("op.jurosMora", "Excluir os juros de mora (Tema 808 do STF)") : ""}
       ${ck("op.honContratuais", "Destaque dos honorários contratuais (art. 22, § 4º, do EOAB)")}
     </div>`;
+  }
+
+  /* ---------------- jurisprudência (card 7) ---------------- */
+  const ORIGENS = [["", "Todos os tribunais judiciais"], ["TRF4", "TRF4"], ["TR4,TRU4", "Turmas Recursais da 4ª Região (e TRU)"], ["TNU", "TNU"], ["TRF4,TR4,TRU4,TNU", "TRF4 + Turmas Recursais + TNU"], ["STJ", "STJ"], ["TEMAS_STJ", "Temas repetitivos do STJ (tese)"], ["TEMAS_TNU", "Temas representativos da TNU (tese)"], ["STF,TEMAS_STF", "STF e temas de repercussão geral"], ["TJSC", "TJSC (acidente do trabalho)"], ["CRPS", "CRPS (recursos administrativos)"]];
+  const BUSCA_TIPO = { incapacidade: "aposentadoria por invalidez condições pessoais", aux_doenca: "auxílio-doença incapacidade laudo", aux_acidente: "auxílio-acidente redução capacidade sequela", concomitantes: "atividades concomitantes soma salários de contribuição", sal_maternidade: "contribuição previdenciária salário-maternidade", aviso_previo: "contribuição previdenciária aviso prévio indenizado", irrf: "imposto de renda atrasados regime de competência", loas_idoso: "benefício assistencial idoso renda per capita", loas_deficiente: "benefício assistencial deficiência impedimento longo prazo", loas_menor: "benefício assistencial menor deficiência" };
+  const jqPadrao = () => BUSCA_TIPO[D.tipo] || "";
+  const joPadrao = () => D.tipo === "aux_acidente" && D.acid.natureza === "trabalho" ? "TJSC" : D.juizo === "jef" ? "TRF4,TR4,TRU4,TNU" : "TRF4";
+  const joAtual = () => D.jo == null ? joPadrao() : D.jo;
+  const nomeOrigem = o => (ORIGENS.find(x => x[0] === o) || [o, o])[1];
+  const jaCitado = id => D.juris.some(j => j.id === id);
+  function cardJuris() {
+    const q = D.jq || jqPadrao(), o = joAtual();
+    return `<div class="card"><h2><span class="n">7</span>Jurisprudência</h2>
+      <div class="muted">Busca nas ementas pelo Tramitação Inteligente. Os julgados escolhidos entram nos fundamentos, como citação.</div>
+      <div class="g2" style="grid-template-columns:1fr 210px">
+        <div><label class="f">Procurar (3 a 6 palavras)</label><input type="search" id="jq" data-k="jq" value="${esc(q)}" placeholder="ex.: auxílio-doença incapacidade laudo"></div>
+        <div><label class="f">Tribunal</label><select data-k="jo">${ORIGENS.map(([v, t]) => `<option value="${esc(v)}"${o === v ? " selected" : ""}>${esc(t)}</option>`).join("")}</select></div>
+      </div>
+      <div class="row" style="margin-top:6px"><select data-k="js" class="jsort">${[["relevancy", "Mais relevantes"], ["recency", "Mais recentes"]].map(([v, t]) => `<option value="${v}"${(D.js || "relevancy") === v ? " selected" : ""}>${t}</option>`).join("")}</select>
+        <button class="btn sm primary" data-a="jbuscar">Buscar no Tramitação</button><span class="muted" id="jstatus">${JR && JR.carregando ? "Buscando…" : JR && JR.erro ? esc(JR.erro) : JR ? `${JR.total.toLocaleString("pt-BR")} julgado(s) · página ${JR.pagina} de ${JR.paginas || 1}` : ""}</span></div>
+      <div class="lst" id="jres" style="margin-top:8px">${jresHtml()}</div>
+      ${JR && JR.pagina < JR.paginas && JR.pagina < 30 ? `<div class="row" style="margin-top:6px"><button class="btn sm" data-a="jmais">Mais 5 resultados</button></div>` : ""}
+      <h3>Citados na petição (${D.juris.length})</h3>
+      <div class="lst">${D.juris.map((j, i) => `<div class="it"><button class="btn x" data-a="jtirar" data-i="${i}" title="Tirar da petição">✕</button>
+        <div class="muted"><b>${esc(nomeOrigem(j.origem) || j.origem)}</b>${j.data ? " · " + esc(j.data) : ""}${j.url ? ` · <a href="${esc(j.url)}" target="_blank" rel="noopener">abrir no Tramitação</a>` : ""}</div>
+        ${inp(`juris.${i}.texto`, "Texto citado (pode encurtar; a citação do julgado fica no fim)", { area: 1, cls: "juris" })}
+        <div class="row">${i ? `<button class="btn sm" data-a="jsobe" data-i="${i}">Subir</button>` : ""}${i < D.juris.length - 1 ? `<button class="btn sm" data-a="jdesce" data-i="${i}">Descer</button>` : ""}</div></div>`).join("") || `<span class="muted">Nenhum julgado escolhido. Busque acima e clique em “Citar”.</span>`}</div>
+    </div>`;
+  }
+  function jresHtml() {
+    if (!JR || !JR.resultados) return "";
+    if (!JR.resultados.length) return `<span class="muted">Nenhum julgado com todas essas palavras. Tire uma ou duas palavras e busque de novo.</span>`;
+    return JR.resultados.map((r, i) => `<div class="it juris-r">
+      <div class="muted"><b>${esc(r.origem)}</b>${r.orgao ? " · " + esc(r.orgao) : ""}${r.data ? " · " + esc(r.data) : ""}${r.processo ? " · " + esc(r.processo) : ""}</div>
+      <div class="ementa">${esc(r.ementa)}</div>
+      ${r.teor ? `<details open><summary>Inteiro teor</summary><div class="teor">${r.teor.texto ? esc(r.teor.texto) : r.teor.pdf ? `Inteiro teor em PDF: <a href="${esc(r.teor.pdf)}" target="_blank" rel="noopener">abrir</a>` : "Sem inteiro teor disponível."}</div></details>` : ""}
+      <div class="row" style="margin-top:4px">${jaCitado(r.id) ? `<span class="chip ok">Citado ✓</span>` : `<button class="btn sm primary" data-a="jcitar" data-i="${i}">Citar na petição</button>`}
+        ${r.teor ? "" : `<button class="btn sm" data-a="jteor" data-i="${i}">Ler inteiro teor</button>`}
+        ${r.url ? `<a class="btn sm" href="${esc(r.url)}" target="_blank" rel="noopener">Abrir no Tramitação</a>` : ""}</div>
+    </div>`).join("");
+  }
+  async function buscarJuris(pagina) {
+    const q = (D.jq || jqPadrao()).trim(), o = joAtual(), sr = D.js || "relevancy";
+    if (q.length < 3) { toast("Escreva o que procurar."); return; }
+    const resultados = pagina > 1 && JR ? JR.resultados : [];
+    JR = { ...(JR || {}), q, o, s: sr, carregando: true, erro: "", resultados, pagina: JR ? JR.pagina : 1, paginas: JR ? JR.paginas : 1, total: JR ? JR.total : 0 };
+    const st = $("#jstatus"); if (st) st.textContent = "Buscando…";
+    try {
+      const r = await juris.buscar({ query: q, origem: o, page: pagina, sort: sr });
+      JR = { q, o, s: sr, total: r.total || 0, pagina: r.pagina || pagina, paginas: r.paginas || 0, resultados: [...resultados, ...(r.resultados || [])] };
+    } catch (e) { JR = { ...JR, carregando: false, erro: "Não buscou: " + e.message }; }
+    render();
+  }
+  /* texto da citação: a ementa e, se ela não trouxer, a referência do julgado no fim */
+  function textoCitacao(r) {
+    let t = String(r.ementa || r.titulo || "").trim();
+    const num = String(r.processo || "").split("/")[0];
+    if (r.citacao && !(num && t.includes(num))) t += ` (${r.citacao})`;
+    return t;
   }
 
   function docsHtml() {
@@ -383,7 +454,7 @@
     const b = e.target.closest("button"); if (!b) return;
     const a = b.dataset.a;
     if (b.dataset.ficha) { const f = FICHAS.find(x => x.id === b.dataset.ficha); if (f) { D = daFicha(f); lidos = []; render(); toast("Ficha carregada. Agora escolha a pasta do cliente."); } return; }
-    if (b.dataset.rasc) { try { const d = await store.abrir(b.dataset.rasc); if (d) { D = { ...novo(), ...d, op: { ...OPC, ...(d.op || {}) }, acid: { ...novo().acid, ...(d.acid || {}) }, rev: { ...novo().rev, ...(d.rev || {}) }, mat: { ...novo().mat, ...(d.mat || {}) }, avi: { ...novo().avi, ...(d.avi || {}) }, irr: { ...novo().irr, ...(d.irr || {}) }, loas: { ...novo().loas, ...(d.loas || {}) }, fam: d.fam || [] }; lidos = []; render(); toast("Rascunho aberto."); } } catch (err) { toast(err.message); } return; }
+    if (b.dataset.rasc) { try { const d = await store.abrir(b.dataset.rasc); if (d) { D = { ...novo(), ...d, op: { ...OPC, ...(d.op || {}) }, acid: { ...novo().acid, ...(d.acid || {}) }, rev: { ...novo().rev, ...(d.rev || {}) }, mat: { ...novo().mat, ...(d.mat || {}) }, avi: { ...novo().avi, ...(d.avi || {}) }, irr: { ...novo().irr, ...(d.irr || {}) }, loas: { ...novo().loas, ...(d.loas || {}) }, fam: d.fam || [], juris: d.juris || [] }; lidos = []; render(); toast("Rascunho aberto."); } } catch (err) { toast(err.message); } return; }
     if (!a) return;
     if (a === "trocar" || a === "novo") { if (a === "novo" || pergunta("Trocar o cliente? Os dados desta petição que não foram salvos se perdem.")) { D = novo(); lidos = []; render(); } }
     else if (a === "manual") { D.manual = true; render(); const n = document.querySelector('[data-k="c.nome"]'); n && n.focus(); }
@@ -399,6 +470,17 @@
     else if (a === "usar") { const s = lidos[+b.dataset.i].analise.sugestoes[+b.dataset.j]; set(D, s.campo, s.valor); if (s.campo === "dcb" && D.tipo !== "aux_acidente") D.situacao = "cessado"; render(); }
     else if (a === "usarcid") { const t = await cid10(); const c = b.dataset.c; D.pat.push({ cid: c, nome: t[c] || t[c.slice(0, 3)] || "", sint: "" }); render(); }
     else if (a === "usarben") { const x = lidos[+b.dataset.i].analise.beneficios[+b.dataset.j]; if (x.nb) D.nb = x.nb; if (x.inicio) D.dib0 = x.inicio; if (x.fim) { D.dcb = x.fim; if (D.tipo !== "aux_acidente") D.situacao = "cessado"; } render(); }
+    else if (a === "jbuscar") { const el = $("#jq"); if (el) D.jq = el.value; buscarJuris(1); }
+    else if (a === "jmais") { if (JR) buscarJuris((JR.pagina || 1) + 1); }
+    else if (a === "jcitar") { const r = JR && JR.resultados[+b.dataset.i]; if (r && !jaCitado(r.id)) { D.juris.push({ id: r.id, origem: r.origem, data: r.data, citacao: r.citacao, processo: r.processo, url: r.url, texto: textoCitacao(r) }); render(); toast("Julgado citado nos fundamentos."); } }
+    else if (a === "jtirar") { D.juris.splice(+b.dataset.i, 1); render(); }
+    else if (a === "jsobe" || a === "jdesce") { const i = +b.dataset.i, k = a === "jsobe" ? i - 1 : i + 1; [D.juris[i], D.juris[k]] = [D.juris[k], D.juris[i]]; render(); }
+    else if (a === "jteor") {
+      const r = JR && JR.resultados[+b.dataset.i]; if (!r) return;
+      b.disabled = true; b.textContent = "Abrindo…";
+      try { r.teor = await juris.teor(r.id); } catch (e) { toast("Não abriu: " + e.message, 4500); b.disabled = false; b.textContent = "Ler inteiro teor"; return; }
+      render();
+    }
     else if (a === "calc") {
       const r = M.estimarValor(D, hoje());
       if (!r) { $("#calc").textContent = { revisao: "Informe a diferença mensal e a DIB.", tributario: "Informe o valor descontado." }[M.grupo(D)] || "Informe a renda mensal e a data de início (DER ou cessação)."; return; }
@@ -454,6 +536,7 @@
       if (its.length) { for (const en of its) await walk(en, ""); } else files.push(...e.dataTransfer.files);
       lerArquivos(files);
     });
+    f.addEventListener("keydown", e => { if (e.target.id === "jq" && e.key === "Enter") { e.preventDefault(); D.jq = e.target.value; buscarJuris(1); } });
     $("#salvar").onclick = () => salvar(false);
     $("#baixar").onclick = baixar;
     render();

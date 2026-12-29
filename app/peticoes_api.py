@@ -2,7 +2,8 @@
 
 A petição é montada no navegador (app/static/peticoes): dados da ficha de atendimento, leitura dos PDFs
 da pasta do cliente e os modelos do escritório; o Word sai pronto do próprio navegador, sem IA.
-Aqui ficam só os rascunhos, para continuar depois ou em outro computador.
+Aqui ficam os rascunhos, para continuar depois ou em outro computador, e a busca de jurisprudência no
+Tramitação Inteligente (só leitura: ferramenta "jurisprudence", busca nas ementas e inteiro teor; dado público).
 """
 import json, re
 from fastapi import APIRouter, Depends, HTTPException, Request
@@ -81,3 +82,81 @@ def excluir(doc_id: str, user=Depends(current_user), db=Depends(get_db)):
         audit(db, "peticao_excluida", user_id=user.id, doc=doc_id)
         db.commit()
     return {"ok": True}
+
+
+# ---------------------------------------------------------------- jurisprudência (Tramitação Inteligente)
+# tribunais que a tela oferece; vários juntos vão separados por vírgula (ex.: "TRF4,TR4")
+ORIGENS = {"TRF4", "TR4", "TRU4", "TNU", "TEMAS_TNU", "STJ", "TEMAS_STJ", "STF", "TEMAS_STF", "TJSC", "CRPS"}
+_ASPAS = re.compile(r'\\+"')
+
+
+def _txt(v, limite=20000):
+    s = _ASPAS.sub('"', str(v or "")).replace("\r", "")
+    return s.strip()[:limite]
+
+
+def _julgado(r: dict) -> dict:
+    return {"id": str(r.get("id") or ""), "titulo": _txt(r.get("title"), 400), "citacao": _txt(r.get("citacao"), 600),
+            "ementa": _txt(r.get("ementa")), "origem": str(r.get("origem") or ""), "data": str(r.get("data_julgamento") or ""),
+            "orgao": _txt(r.get("orgao_julgador"), 200), "processo": _txt(r.get("processo_numero"), 80),
+            "url": str(r.get("url") or "") if str(r.get("url") or "").startswith("https://") else ""}
+
+
+def _tram(tool, args):
+    from . import tramitacao as T
+    try:
+        return T.chamar(tool, args)
+    except T.TramErro as e:
+        raise HTTPException(e.status if e.status in (429, 502, 503) else 502, str(e))
+
+
+@router.post("/jurisprudencia/buscar")
+async def juris_buscar(request: Request, user=Depends(current_user), db=Depends(get_db)):
+    """Busca julgados nas ementas (5 por página). Corpo: {query, origem: "TRF4,TNU", page, sort}."""
+    require(user, "peticoes")
+    try:
+        b = await request.json()
+    except ValueError:
+        b = None
+    if not isinstance(b, dict):
+        raise HTTPException(400, "Pedido inválido")
+    q = re.sub(r"\s+", " ", str(b.get("query") or "")).strip()[:200]
+    if len(q) < 3:
+        raise HTTPException(400, "Escreva o que procurar (3 a 6 palavras funcionam melhor)")
+    orig = [o for o in re.split(r"[,\s]+", str(b.get("origem") or "").upper()) if o]
+    if any(o not in ORIGENS for o in orig):
+        raise HTTPException(400, "Tribunal inválido")
+    try:
+        page = min(max(int(b.get("page") or 1), 1), 30)
+    except (TypeError, ValueError):
+        page = 1
+    args = {"command": "search", "query": q, "page": page}
+    if orig:
+        args["origem"] = ",".join(orig)
+    if b.get("sort") in ("relevancy", "recency"):
+        args["sort"] = b["sort"]
+    r = _tram("jurisprudence", args)
+    r = r if isinstance(r, dict) else {}
+    po = r.get("por_origem") if isinstance(r.get("por_origem"), dict) else {}
+    return {"total": int(r.get("total_results") or 0), "pagina": int(r.get("page") or page),
+            "paginas": int(r.get("total_pages") or 0),
+            "porOrigem": {k: v for k, v in po.items() if k in ORIGENS and v},
+            "resultados": [_julgado(x) for x in (r.get("results") or []) if isinstance(x, dict) and x.get("id")]}
+
+
+@router.post("/jurisprudencia/inteiro-teor")
+async def juris_inteiro_teor(request: Request, user=Depends(current_user), db=Depends(get_db)):
+    """Inteiro teor de um julgado da busca (pelo id assinado que a busca devolveu)."""
+    require(user, "peticoes")
+    try:
+        b = await request.json()
+    except ValueError:
+        b = None
+    jid = str((b or {}).get("id") or "") if isinstance(b, dict) else ""
+    if not re.fullmatch(r"[A-Za-z0-9_=+/\-]{8,200}", jid):
+        raise HTTPException(400, "Julgado inválido")
+    r = _tram("jurisprudence", {"command": "get", "id": jid})
+    r = r if isinstance(r, dict) else {}
+    pdf = str(r.get("inteiro_teor_pdf_url") or "")
+    return {"texto": _txt(r.get("inteiro_teor") or r.get("texto") or r.get("text"), 200000) or None,
+            "pdf": pdf if pdf.startswith("https://") else None, **{k: v for k, v in _julgado(r).items() if k != "id" and v}}
