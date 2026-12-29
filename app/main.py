@@ -66,6 +66,9 @@ async def lifespan(app):
         threading.Thread(target=laco_email, args=(_stop,), daemon=True).start()
         # Prazos: publicações do Tramitação para conferência (só se o Tramitação estiver conectado)
         threading.Thread(target=laco_publicacoes, args=(_stop,), daemon=True).start()
+        # Processo Administrativo: exigências e situação do INSS (GerID) pelo Tramitação, a cada 2 horas
+        from .gerid import laco_gerid
+        threading.Thread(target=laco_gerid, args=(_stop,), daemon=True).start()
     yield
     _stop.set()
 
