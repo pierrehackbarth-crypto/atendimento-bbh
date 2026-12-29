@@ -128,3 +128,4 @@ td .cli{font-weight:650}
 .quem .pess label{display:inline-flex;gap:6px;align-items:center;min-height:32px}
 .demo{background:#fef3c7;color:#713f12;text-align:center;padding:8px 12px;font-size:14px;font-weight:600}
 .filtro input[type=checkbox]{min-width:0;width:20px}
+.hero .sub.gerid { margin-top: 6px; font-size: 13px; opacity: .9; }
