@@ -1090,7 +1090,7 @@ function updateCalcs(){
   if(c==="cep"){if(el.dataset.ready)return;el.dataset.ready=1;el.innerHTML=cepBoxHTML()}
   if(c.startsWith("ler_")){if(el.dataset.ready)return;el.dataset.ready=1;el.innerHTML=readerHTML(c.slice(4))}
   if(c==="pedido"){el.innerHTML=`Pedido como sairá nos documentos: <b>${esc(pedidoFinal()||"marque os assuntos")}</b>`}
-  if(c==="kit"){el.innerHTML=`<div style="display:flex;gap:8px;flex-wrap:wrap;align-items:center"><button type="button" class="btn" data-act="preview">Visualizar documentos</button>${dl?`<button type="button" class="btn pri" data-act="docx">Baixar Word</button><button type="button" class="btn pri" data-act="pdf">Baixar PDF</button>`:""}<span class="note">${kitPendencias()}</span></div>${AREA()==="Cível"?`<p class="note" style="margin:8px 0 0">A procuração e o requerimento para seguradora usam o nome informado no pedido "Seguro".</p>`:""}`}
+  if(c==="kit"){el.innerHTML=`<div style="display:flex;gap:8px;flex-wrap:wrap;align-items:center"><button type="button" class="btn" data-act="preview">Visualizar documentos</button>${dl?`<button type="button" class="btn pri" data-act="docx">Baixar Word</button><button type="button" class="btn pri" data-act="pdf">Baixar PDF</button>`:""}${window.ASSINATURA_KIT?window.ASSINATURA_KIT():""}<span class="note">${kitPendencias()}</span></div>${AREA()==="Cível"?`<p class="note" style="margin:8px 0 0">A procuração e o requerimento para seguradora usam o nome informado no pedido "Seguro".</p>`:""}`}
   if(c==="idade"){const a=ageAt(d.nascimento);el.innerHTML=a==null?"Informe a data de nascimento para calcular a idade.":`Idade atual: <b>${a} anos</b>${d.dataAtend&&d.nascimento?` · na data do atendimento: <b>${ageAt(d.nascimento,d.dataAtend)} anos</b>`:""}`}
   if(c==="idadeReq"){const a=ageAt(d.nascimento);const req=idadeReq();
    el.innerHTML=!req?"Escolha a modalidade e o sexo no cadastro para ver a idade mínima.":`Idade mínima para ${esc(req.label)}: <b>${req.idade} anos</b> · carência: <b>180 meses</b>${a!=null?` · cliente tem <b>${a}</b> → ${a>=req.idade?"<span style='color:var(--ok)'>requisito etário cumprido</span>":`faltam ${req.idade-a} ano(s)`}`:""}`}
@@ -1262,7 +1262,7 @@ document.addEventListener("click",e=>{
  if(id==="pdfBtn")download("pdf");
  if(id==="verBtn")preview();
  if(id==="fecharPrev")$("#prev").hidden=true;
- const act=e.target.closest("[data-act]");if(act){if(act.dataset.act==="preview")preview();if(act.dataset.act==="docx")download("docx");if(act.dataset.act==="pdf")download("pdf");const T=act.dataset.tipo;
+ const act=e.target.closest("[data-act]");if(act){if(act.dataset.act==="preview")preview();if(act.dataset.act==="docx")download("docx");if(act.dataset.act==="pdf")download("pdf");if(window.ASSINATURA_ACT&&act.dataset.act.startsWith("ass"))window.ASSINATURA_ACT(act);const T=act.dataset.tipo;
   if(act.dataset.act==="ler"){const f=$("#in_"+T);if(f){f.value="";f.click()}}
   if(act.dataset.act==="aplicar")applyPending(T);
   if(act.dataset.act==="descartar"){delete pend[T];$("#rd_"+T).innerHTML=""}
@@ -1600,7 +1600,7 @@ function toBlocks(html){const box=document.createElement("div");box.innerHTML=ht
  return out}
 /* formatação por documento (modelo ajustado pelo Dr. Pierre em 04/11/2026) */
 const KIT_PERFIL={ficha:"ficha",contrato:"contrato",procuracao:"proc"};
-function kitBlocks(){return kitSelected().map(x=>{const bl=toBlocks(PAGES[x.k]());bl.pf=KIT_PERFIL[x.k]||"";bl.doc=x.k;return bl})}
+function kitBlocks(sel){return (sel||kitSelected()).map(x=>{const bl=toBlocks(PAGES[x.k]());bl.pf=KIT_PERFIL[x.k]||"";bl.doc=x.k;return bl})}
 /* Formato do Word ajustado pelo Dr. Pierre em 25/11/2026 (para cada documento caber nas suas páginas):
    títulos – ficha 13,5; contrato e procuração 12; declarações e procuração do INSS 13; demais 14 (como antes) · procuração inteira em 10,5 ·
    ficha: duas linhas em branco entre a data e a assinatura · contrato: data em espaço duplo, sem o espaço extra antes das assinaturas ·
@@ -1636,8 +1636,8 @@ async function buildDocx(){await loadScript(LIBS.jszip);const z=new JSZip();
  z.file("word/document.xml",`<?xml version="1.0" encoding="UTF-8" standalone="yes"?><w:document ${W} xmlns:r="http://schemas.openxmlformats.org/officeDocument/2006/relationships"><w:body>${body}<w:sectPr><w:headerReference w:type="default" r:id="rId2"/><w:pgSz w:w="11906" w:h="16838"/><w:pgMar w:top="1418" w:right="720" w:bottom="720" w:left="720" w:header="360" w:footer="0" w:gutter="0"/></w:sectPr></w:body></w:document>`);
  return z.generateAsync({type:"blob",mimeType:"application/vnd.openxmlformats-officedocument.wordprocessingml.document"})}
 function pdfRuns(rs){return rs.map(r=>r.br?{text:"\n"}:Object.assign({text:r.t},r.b?{bold:true}:{},r.i?{italics:true}:{},r.u?{decoration:"underline"}:{},r.hl?{background:"#ffef5c"}:{}))}
-async function buildPdf(){await loadScript(LIBS.pdfmake);await loadScript(LIBS.vfs);const content=[];
- kitBlocks().forEach((bl,i)=>bl.forEach((b,j)=>{const brk=i>0&&j===0?{pageBreak:"before"}:{};const pf=bl.pf,cm=pf==="proc",fi=pf==="ficha",fs=pf==="contrato"?10:cm?10.5:undefined;
+async function buildPdf(sel){await loadScript(LIBS.pdfmake);await loadScript(LIBS.vfs);const content=[];
+ kitBlocks(sel).forEach((bl,i)=>bl.forEach((b,j)=>{const brk=i>0&&j===0?{pageBreak:"before"}:{};const pf=bl.pf,cm=pf==="proc",fi=pf==="ficha",fs=pf==="contrato"?10:cm?10.5:undefined;
   const nx=bl[j+1],antesAss=ehAssinatura(nx)&&b.k!=="sig"&&b.k!=="h1"&&b.k!=="h3";
   if(b.k==="h1")content.push(Object.assign({text:pdfRuns(b.runs),fontSize:titSz(pf,bl.doc)/2,bold:true,decoration:"underline",alignment:"center",margin:[0,bl.doc==="resid"?28:0,0,(cm?8:14)+(bl.doc==="resid"?14:0)]},brk));
   else if(b.k==="h3")content.push({text:pdfRuns(b.runs),bold:true,decoration:"underline",alignment:"center",margin:cm?[0,8,0,4]:[0,14,0,8]});
@@ -2157,6 +2157,8 @@ window.addEventListener("drop",e=>{if(!e.dataTransfer||!e.dataTransfer.files.len
 /* ---------- boot ---------- */
 fillFilters();
 window.addEventListener("beforeunload",e=>{if(dirty){e.preventDefault();e.returnValue=""}});
+/* ponte para scripts do servidor do escritório (ex.: /static/ficha-assinatura.js); no claude.ai ninguém usa */
+window.FICHA_PONTE={ficha:()=>cur,id:()=>curId,sujo:()=>dirty,salvar:()=>save(true),kit:()=>kitSelected(),pagina:k=>PAGES[k](),blocos:h=>toBlocks(h),pdf:sel=>buildPdf(sel),baixar:(n,b)=>dl.save({filename:n,data:b}),toast:m=>toast(m),redesenhar:()=>updateCalcs()};
 (async()=>{
  const c=window.claude;if(!c||!c.use){renderList();return}
  const [dbx,dlx,smx,asx]=await Promise.all([c.use("db").catch(()=>null),c.use("downloads").catch(()=>null),c.use("sample").catch(()=>null),c.use("assets").catch(()=>null)]);
