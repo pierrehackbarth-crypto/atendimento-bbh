@@ -11,6 +11,7 @@ def env(tmp_path, monkeypatch):
     monkeypatch.setenv("FINANCEIRO_DIR", str(tmp_path / "financeiro"))
     monkeypatch.setenv("PAINEL_DIR", str(tmp_path / "painel"))
     monkeypatch.setenv("AVISOS_DIR", str(tmp_path / "avisos"))
+    monkeypatch.setenv("ASSINATURAS_DIR", str(tmp_path / "assinaturas"))
     monkeypatch.setenv("STORAGE_ENCRYPTION_KEY", Fernet.generate_key().decode())
     monkeypatch.setenv("OPENAI_FAKE", "true")
     monkeypatch.setenv("GOVBR_KEY_FILE", str(tmp_path / "chaves" / "govbr.key"))

@@ -32,6 +32,7 @@ from .painel_api import router as painel_router, laco_email
 from .painel_agenda import router as painel_agenda_router
 from .painel_avisos import router as painel_avisos_router
 from .administrativo_api import router as administrativo_router
+from .assinaturas_api import router as assinaturas_router, laco as laco_assinaturas
 from .chat_api import router as chat_router
 from .avisos import router as avisos_router
 
@@ -69,6 +70,8 @@ async def lifespan(app):
         # Processo Administrativo: exigências e situação do INSS (GerID) pelo Tramitação, a cada 2 horas
         from .gerid import laco_gerid
         threading.Thread(target=laco_gerid, args=(_stop,), daemon=True).start()
+        # assinatura eletrônica: confere no Tramitação os envelopes que aguardam o cliente (a cada 15 minutos)
+        threading.Thread(target=laco_assinaturas, args=(_stop,), daemon=True).start()
     yield
     _stop.set()
 
@@ -616,6 +619,7 @@ app.include_router(painel_router)
 app.include_router(painel_agenda_router)
 app.include_router(painel_avisos_router)
 app.include_router(administrativo_router)
+app.include_router(assinaturas_router)
 app.include_router(chat_router)
 app.include_router(avisos_router)
 app.mount("/static", StaticFiles(directory=STATIC), name="static")
@@ -645,7 +649,7 @@ def ficha_page(request: Request, db=Depends(get_db)):
         from fastapi.responses import RedirectResponse
         return RedirectResponse("/?next=/ficha/", status_code=303)
     html = open(os.path.join(FICHA_DIR, "index.html"), encoding="utf-8").read()
-    shim = '<script src="/static/ficha-shim.js"></script>'
+    shim = '<script src="/static/ficha-shim.js"></script><script src="/static/ficha-assinatura.js" defer></script>'
     i = html.find("<meta charset")
     j = html.find(">", i) + 1 if i >= 0 else 0
     html = html[:j] + shim + html[j:]

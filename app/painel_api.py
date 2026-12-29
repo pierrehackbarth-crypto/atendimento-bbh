@@ -652,6 +652,7 @@ def estado(user=Depends(painel_user), db=Depends(get_db)):
             "agenda": A.visiveis(L, user, cfg), "tiposAtendimento": A.TIPOS_AT, "backup": None,
             "fichasNovas": A.fichas_novas(L, user, cfg, db), "prazosJud": A.prazos_judiciais(user, casos),
             "prazosDia": A.prazos_do_dia(user, cfg),
+            "assinaturas": _assinaturas(user),
             "inssSemCaso": L.estado.get("inss_sem_caso") or [],
             "avisosModelos": L.estado.get("avisos_modelos") or {},
             "audiencias": AV._visiveis_auds(L), "audDetectadas": AV.detectadas(L, user),
@@ -659,6 +660,15 @@ def estado(user=Depends(painel_user), db=Depends(get_db)):
                       "ultimaBusca": e.get("ultimaBusca", ""), "ultimoErro": e.get("ultimoErro", ""), "vinculada": bool(e.get("senha"))} if (g or user.role == "admin") else None,
             "rev": L.estado["rev"],
         }
+
+
+def _assinaturas(user):
+    """Envelopes de assinatura eletrônica (Tramitação) que o Meu Painel mostra; ver app/assinaturas_api.py."""
+    from . import assinaturas_api as AS
+    try:
+        return AS.para_painel(user)
+    except Exception:  # noqa: BLE001 – o painel abre mesmo se o arquivo das assinaturas tiver problema
+        return []
 
 
 @router.get("/rev")
