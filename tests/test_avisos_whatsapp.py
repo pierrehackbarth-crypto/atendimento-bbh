@@ -11,7 +11,7 @@ def test_aviso_de_pericia_no_administrativo(env, admin, cb):
     item = r.json()["exigencias"][-1]
     assert item["tipo"] == "Perícia médica"
     # sem telefone em lugar nenhum
-    assert helena.get(f"/painel/api/casos/{cid}/telefone").json() == {"telefone": "", "fonte": ""}
+    assert helena.get(f"/painel/api/casos/{cid}/telefone").json()["telefone"] == ""
     # telefone obrigatório, com DDD
     assert helena.post(f"/painel/api/casos/{cid}/avisos", json={"tipo": "pericia", "item": item["id"], "telefone": "9999"}).status_code == 400
     assert helena.post(f"/painel/api/casos/{cid}/avisos", json={"tipo": "xx", "telefone": "47999998888"}).status_code == 400
@@ -46,7 +46,8 @@ def test_telefone_vem_da_ficha_pelo_cpf(env, admin):
     s.commit(); s.close()
     admin.put("/painel/api/config", json={"cidades": [{"nome": "Blumenau", "usuarios": [env["a"]]}], "gestores": [env["a"]]})
     cid = admin.post("/painel/api/casos", json={"cliente": "José Silva", "cpf": "52998224725"}).json()["id"]
-    assert admin.get(f"/painel/api/casos/{cid}/telefone").json() == {"telefone": "(47) 98888-7777", "fonte": "ficha"}
+    r = admin.get(f"/painel/api/casos/{cid}/telefone").json()
+    assert (r["telefone"], r["fonte"]) == ("(47) 98888-7777", "ficha")
 
 
 def test_modelos_so_a_gestao(env, admin, cb):
@@ -99,3 +100,69 @@ def test_audiencia_detectada_e_lembretes(env, admin):
     assert admin.get("/painel/api/estado").json()["audiencias"] == []
     # telefone da audiência sem caso: procura ficha pelo CPF (aqui não há)
     assert admin.get(f"/painel/api/audiencias/{aud['id']}/telefone").json()["fonte"] == "audiencia"
+
+
+
+def _docs(*docs):
+    from app.db import SessionLocal
+    from app.models import StoreDoc
+    s = SessionLocal()
+    for col, did, data in docs:
+        s.add(StoreDoc(collection=col, doc_id=did, data=data))
+    s.commit(); s.close()
+
+
+def _tram_tel(monkeypatch, tels):
+    from app import tramitacao as T
+    chamadas = []
+    monkeypatch.setattr(T, "estado", lambda: {"conectado": True})
+    def chamar(tool, args):
+        chamadas.append(tool)
+        if tool == "customer_analytics":
+            cpf = args["filters"][0]["value"][0]
+            return {"rows": [{"id": 5, "name": "X"}]} if cpf in tels else {"rows": []}
+        if tool == "customers":
+            return {"id": 5, "phone_mobile_e164": "+5547991112222", "phone_1": "4733334444"}
+    monkeypatch.setattr(T, "chamar", chamar)
+    return chamadas
+
+
+def test_telefone_base_de_clientes_e_tramitacao_pelo_cpf(env, admin, monkeypatch):
+    # CPFs fictícios válidos
+    _docs(("clientes", "111", {"l": [{"c": "111.444.777-35", "n": "Cliente Base", "t": ["(47) 99000-1111", "47 3333-2222"]}]}))
+    chamadas = _tram_tel(monkeypatch, {"52998224725"})
+    admin.put("/painel/api/config", json={"cidades": [{"nome": "Blumenau", "usuarios": [env["a"]]}], "gestores": [env["a"]]})
+    c1 = admin.post("/painel/api/casos", json={"cliente": "Cliente Base", "cpf": "111.444.777-35"}).json()["id"]
+    r = admin.get(f"/painel/api/casos/{c1}/telefone").json()
+    assert (r["telefone"], r["fonte"]) == ("(47) 99000-1111", "base") and r["outros"][0]["telefone"] == "47 3333-2222"
+    assert chamadas == []   # achou no THANOS: nem pergunta ao Tramitação
+    c2 = admin.post("/painel/api/casos", json={"cliente": "Cliente Tram", "cpf": "529.982.247-25"}).json()["id"]
+    r = admin.get(f"/painel/api/casos/{c2}/telefone").json()
+    assert (r["telefone"], r["fonte"]) == ("+5547991112222", "tramitacao")
+    # busca em lote grava o que achou pelo CPF do próprio caso
+    r = admin.post("/painel/api/avisos/buscar-telefones", json={"casos": [c1, c2]}).json()
+    assert r["gravados"] == 2
+    casos = {c["id"]: c for c in admin.get("/painel/api/estado").json()["casos"]}
+    assert casos[c1]["telefone"] == "(47) 99000-1111" and casos[c2]["telefoneFonte"] == "tramitacao"
+
+
+def test_telefone_sem_cpf_pelo_nome_e_homonimos(env, admin, monkeypatch):
+    _tram_tel(monkeypatch, set())
+    _docs(("clientes", "111", {"l": [{"c": "11144477735", "n": "Joana Fictícia", "t": ["47 99000-1111"]}]}),
+          ("clientes", "529", {"l": [{"c": "52998224725", "n": "Jose Homonimo", "t": ["47 99000-2222"]}]}),
+          ("clientes", "390", {"l": [{"c": "39053344705", "n": "José Homônimo", "t": ["47 99000-3333"]}]}),
+          ("nomes", "j", {"l": [["Joana Fictícia", "11144477735", "Blumenau", "1970-01-01"],
+                                ["Jose Homonimo", "52998224725", "Indaial", "1960-01-01"],
+                                ["José Homônimo", "39053344705", "Timbó", "1980-01-01"]]}))
+    admin.put("/painel/api/config", json={"cidades": [{"nome": "Blumenau", "usuarios": [env["a"]]}], "gestores": [env["a"]]})
+    c1 = admin.post("/painel/api/casos", json={"cliente": "JOANA FICTICIA"}).json()["id"]
+    r = admin.get(f"/painel/api/casos/{c1}/telefone").json()
+    assert r["telefone"] == "47 99000-1111" and r["cpf"] == "11144477735" and r["opcoes"] == []
+    # achado pelo nome não é gravado sozinho no lote
+    assert admin.post("/painel/api/avisos/buscar-telefones", json={"casos": [c1]}).json() == {"gravados": 0, "conferir": 1, "semTelefone": 0}
+    c2 = admin.post("/painel/api/casos", json={"cliente": "José Homônimo"}).json()["id"]
+    r = admin.get(f"/painel/api/casos/{c2}/telefone").json()
+    assert r["telefone"] == "" and len(r["opcoes"]) == 2 and {o["telefone"] for o in r["opcoes"]} == {"47 99000-2222", "47 99000-3333"}
+    # a pessoa escolhe: o aviso grava telefone e CPF no caso
+    r = admin.post(f"/painel/api/casos/{c2}/avisos", json={"tipo": "livre", "telefone": "47 99000-3333", "cpf": "39053344705"}).json()
+    assert r["cpf"] == "390.533.447-05" and r["telefone"] == "47 99000-3333"

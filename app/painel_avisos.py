@@ -42,31 +42,164 @@ def _ve(L, user, cfg, caso):
         raise HTTPException(403, "Você não tem acesso a este caso")
 
 
-def procurar_telefone(L, caso, db) -> tuple[str, str]:
-    """(telefone, de onde veio). Ordem: caso → agenda ligada ao caso → ficha ligada → ficha com o mesmo CPF."""
-    if _digitos(caso.get("telefone")):
-        return caso["telefone"], "caso"
-    for a in sorted((L.estado.get("agenda") or {}).values(), key=lambda a: str(a.get("data") or ""), reverse=True):
-        if a.get("caso") == caso["id"] and _digitos(a.get("telefone")):
-            return _tel(a["telefone"]), "agenda"
+# ---------------------------------------------------------------- telefone do cliente (30/12: base de clientes + Tramitação, pelo CPF)
+FONTE_NOME = {"caso": "no caso", "agenda": "no atendimento da agenda", "ficha": "na ficha do cliente",
+              "base": "na base de clientes do THANOS", "tramitacao": "no Tramitação Inteligente"}
 
-    def da_ficha(doc):
-        f = doc.data if isinstance(doc.data, dict) else {}
-        d = f.get("d") if isinstance(f.get("d"), dict) else {}
-        return _tel(d.get("telefone"))
+
+def _norm_nome(s) -> str:
+    s = re.sub(r"[^a-z ]", " ", P._sem_acento(s))
+    return re.sub(r"\s+", " ", s).strip()
+
+
+def _cpf_ok(v) -> bool:
+    from .administrativo_api import cpf_valido
+    return cpf_valido(v)
+
+
+def _dados_ficha(doc):
+    f = doc.data if isinstance(doc.data, dict) else {}
+    d = f.get("d") if isinstance(f.get("d"), dict) else {}
+    return f, d
+
+
+def _tels_ficha_cpf(db, cpf) -> list:
+    out = []
+    q = select(StoreDoc).where(StoreDoc.collection == "fichas").order_by(StoreDoc.updated_at.desc()).limit(5000)
+    for doc in db.scalars(q):
+        f, d = _dados_ficha(doc)
+        if _digitos(f.get("cpf") or d.get("cpf")) == cpf:
+            out += [_tel(d.get("telefone"))] + [_tel(x) for x in re.split(r"[/;,]", str(d.get("contatoAlt") or ""))]
+    return [t for t in out if len(_digitos(t)) >= 10]
+
+
+def _base_cpf(db, cpf):
+    """Registro da base de clientes do THANOS (coleção clientes, separada pelos 3 ou 2 primeiros dígitos do CPF)."""
+    for k in (cpf[:3], cpf[:2]):
+        doc = db.get(StoreDoc, ("clientes", k))
+        if doc and isinstance(doc.data, dict):
+            return next((o for o in doc.data.get("l") or [] if isinstance(o, dict) and _digitos(o.get("c")) == cpf), None)
+    return None
+
+
+def _tels_base(o) -> list:
+    t = (o or {}).get("t") or []
+    return [_tel(x) for x in (t if isinstance(t, list) else [t]) if len(_digitos(x)) >= 10]
+
+
+def _tels_tramitacao(cpf) -> list:
+    """Celular e telefones do cliente no Tramitação (busca pelo CPF). Qualquer falha = nada achado."""
+    from . import tramitacao as T
+    try:
+        if not T.estado()["conectado"]:
+            return []
+        fmt = f"{cpf[:3]}.{cpf[3:6]}.{cpf[6:9]}-{cpf[9:]}"
+        r = T.chamar("customer_analytics", {"filters": [{"field": "cpf_cnpj", "op": "in", "value": [cpf, fmt]}], "limit": 3})
+        from .administrativo_api import _itens
+        ids = [c.get("id") or c.get("iid") for c in _itens(r) if c.get("id") or c.get("iid")]
+        if not ids:
+            return []
+        c = T.chamar("customers", {"command": "get", "id": ids[0]})
+    except Exception:  # noqa: BLE001 – Tramitação fora do ar ou desconectado: segue com o que achou aqui
+        return []
+    c = c if isinstance(c, dict) else {}
+    out = []
+    for k in ("phone_mobile_e164", "phone_mobile", "phone_1_e164", "phone_1", "phone_2_e164", "phone_2"):
+        v = _tel(c.get(k))
+        if len(_digitos(v)) >= 10 and _digitos(v)[-10:] not in {_digitos(x)[-10:] for x in out}:
+            out.append(v)
+    return out
+
+
+def _cpfs_pelo_nome(L, db, nome, user) -> list:
+    """CPFs válidos de registros com EXATAMENTE o mesmo nome (casos do painel, exigências cumpridas, fichas e base
+    de clientes). Mais de um = homônimos: a pessoa escolhe."""
+    k = _norm_nome(nome)
+    if len(k.split()) < 2:
+        return []
+    achados: dict = {}
+    def junta(cpf, **info):
+        d = _digitos(cpf)
+        if _cpf_ok(d):
+            a = achados.setdefault(d, {"cpf": d, "nome": "", "cidade": "", "nasc": ""})
+            for x, v in info.items():
+                a[x] = a[x] or str(v or "")[:120]
+    for c in L.estado["casos"].values():
+        if _norm_nome(c.get("cliente")) == k:
+            junta(c.get("cpf"), nome=c.get("cliente"), cidade=c.get("cidade"))
+    for h in L.estado.get("adm_cumpridas") or []:
+        if _norm_nome(h.get("cliente")) == k:
+            junta(h.get("cpf"), nome=h.get("cliente"))
+    q = select(StoreDoc).where(StoreDoc.collection == "fichas").order_by(StoreDoc.updated_at.desc()).limit(5000)
+    for doc in db.scalars(q):
+        f, d = _dados_ficha(doc)
+        if _norm_nome(f.get("nome") or d.get("nome")) == k:
+            junta(f.get("cpf") or d.get("cpf"), nome=f.get("nome") or d.get("nome"), cidade=d.get("cidade"), nasc=d.get("nascimento"))
+    if has(user, "base_clientes"):
+        doc = db.get(StoreDoc, ("nomes", k[0]))
+        for x in ((doc.data or {}).get("l") or []) if doc else []:
+            if isinstance(x, list) and len(x) >= 2 and _norm_nome(x[0]) == k:
+                junta(x[1], nome=x[0], cidade=x[2] if len(x) > 2 else "", nasc=x[3] if len(x) > 3 else "")
+    return list(achados.values())[:8]
+
+
+def _tels_por_cpf(db, cpf, user) -> list:
+    """[{telefone, fonte}] nas fichas e na base de clientes do THANOS, sem repetir o mesmo número."""
+    out, vistos = [], set()
+    def add(ts, fonte):
+        for t in ts:
+            d = _digitos(t)[-10:]
+            if d not in vistos:
+                vistos.add(d)
+                out.append({"telefone": t, "fonte": fonte})
+    add(_tels_ficha_cpf(db, cpf), "ficha")
+    if has(user, "base_clientes"):
+        add(_tels_base(_base_cpf(db, cpf)), "base")
+    return out
+
+
+def procurar_telefone(L, caso, db, user=None) -> dict:
+    """{telefone, fonte, outros[], opcoes[], cpf}. Ordem: caso → agenda ligada → ficha ligada → pelo CPF (fichas,
+    base de clientes, Tramitação). Sem CPF: procura o CPF pelo nome; um só = usa (cpf vem na resposta para conferir);
+    mais de um (homônimos) = opcoes para a pessoa escolher, sem preencher nada.
+    Esta parte é local (chame com a trava do painel); o Tramitação vem depois, sem a trava, em com_tramitacao()."""
+    vazio = {"telefone": "", "fonte": "", "outros": [], "opcoes": [], "cpf": ""}
+    if _digitos(caso.get("telefone")):
+        return {**vazio, "telefone": caso["telefone"], "fonte": "caso"}
+    for a in sorted((L.estado.get("agenda") or {}).values(), key=lambda a: str(a.get("data") or ""), reverse=True):
+        if caso.get("id") and a.get("caso") == caso["id"] and _digitos(a.get("telefone")):
+            return {**vazio, "telefone": _tel(a["telefone"]), "fonte": "agenda"}
     if caso.get("ficha"):
         doc = db.scalar(select(StoreDoc).where(StoreDoc.collection == "fichas", StoreDoc.doc_id == str(caso["ficha"])))
-        if doc and da_ficha(doc):
-            return da_ficha(doc), "ficha"
-    cpf = _digitos(caso.get("cpf"))
-    if len(cpf) == 11:
-        q = select(StoreDoc).where(StoreDoc.collection == "fichas").order_by(StoreDoc.updated_at.desc()).limit(5000)
-        for doc in db.scalars(q):
-            f = doc.data if isinstance(doc.data, dict) else {}
-            d = f.get("d") if isinstance(f.get("d"), dict) else {}
-            if _digitos(f.get("cpf") or d.get("cpf")) == cpf and da_ficha(doc):
-                return da_ficha(doc), "ficha"
-    return "", ""
+        if doc and len(_digitos(_dados_ficha(doc)[1].get("telefone"))) >= 10:
+            return {**vazio, "telefone": _tel(_dados_ficha(doc)[1]["telefone"]), "fonte": "ficha"}
+    if user is None:
+        return vazio
+    cpf, pelo_nome = _digitos(caso.get("cpf")), False
+    if not _cpf_ok(cpf):
+        cands = _cpfs_pelo_nome(L, db, caso.get("cliente"), user)
+        if len(cands) > 1:
+            for c in cands:
+                ts = _tels_por_cpf(db, c["cpf"], user)
+                c["telefone"], c["fonte"] = (ts[0]["telefone"], ts[0]["fonte"]) if ts else ("", "")
+            return {**vazio, "opcoes": cands}
+        if not cands:
+            return vazio
+        cpf, pelo_nome = cands[0]["cpf"], True
+    ts = _tels_por_cpf(db, cpf, user)
+    if not ts:
+        return {**vazio, "cpf": cpf if pelo_nome else "", "_tram": cpf}
+    return {**vazio, "telefone": ts[0]["telefone"], "fonte": ts[0]["fonte"], "outros": ts[1:4], "cpf": cpf if pelo_nome else ""}
+
+
+def com_tramitacao(r: dict, user) -> dict:
+    """Nada achado no THANOS: tenta o Tramitação pelo CPF (fora da trava, vai pela rede)."""
+    cpf = r.pop("_tram", "")
+    if cpf and not r["telefone"] and has(user, "tramitacao"):
+        ts = _tels_tramitacao(cpf)
+        if ts:
+            r.update(telefone=ts[0], fonte="tramitacao", outros=[{"telefone": t, "fonte": "tramitacao"} for t in ts[1:3]])
+    return r
 
 
 @router.get("/casos/{cid}/telefone")
@@ -76,8 +209,51 @@ def telefone(cid: str, user=Depends(P.painel_user), db=Depends(get_db)):
         cfg = P._config(L, db)
         caso = P._caso(L, cid)
         _ve(L, user, cfg, caso)
-        tel, fonte = procurar_telefone(L, caso, db)
-        return {"telefone": tel, "fonte": fonte}
+        r = procurar_telefone(L, caso, db, user)
+    r = com_tramitacao(r, user)
+    with L.trava:
+        c = L.estado["casos"].get(cid)
+        if c is not None:
+            c["telefoneBusca"] = {"em": P._agora(), "achou": bool(r["telefone"]), "escolher": bool(r["opcoes"])}
+            L.gravar()
+    return r
+
+
+@router.post("/avisos/buscar-telefones")
+async def buscar_telefones(request: Request, user=Depends(P.painel_user), db=Depends(get_db)):
+    """Procura de uma vez o telefone dos casos da lista (até 20 por chamada). Só grava no caso o que foi achado pelo
+    CPF do próprio caso; achado pelo nome ou com homônimos fica para a pessoa conferir ao preparar o aviso."""
+    d = await P._corpo(request)
+    ids = [str(x) for x in (d.get("casos") or [])][:20]
+    L = P.loja()
+    with L.trava:
+        cfg = P._config(L, db)
+        res = {}
+        for cid in ids:
+            c = L.estado["casos"].get(cid)
+            if not c or _digitos(c.get("telefone")):
+                continue
+            if P._ve_caso(user, cfg, c, L.estado["pedidos"]) or (c.get("etapa") == "administrativo" and has(user, "administrativo")):
+                res[cid] = procurar_telefone(L, c, db, user)
+    res = {cid: com_tramitacao(r, user) for cid, r in res.items()}
+    gravados, conferir, nada = 0, 0, 0
+    with L.trava:
+        for cid, r in res.items():
+            c = L.estado["casos"].get(cid)
+            if c is None:
+                continue
+            c["telefoneBusca"] = {"em": P._agora(), "achou": bool(r["telefone"]), "escolher": bool(r["opcoes"])}
+            if r["telefone"] and not r["cpf"]:
+                c["telefone"], c["telefoneFonte"] = r["telefone"], r["fonte"]
+                gravados += 1
+            elif r["telefone"] or r["opcoes"]:
+                conferir += 1
+            else:
+                nada += 1
+        L.gravar()
+        if gravados:
+            L.registrar(user, "telefones_buscados", n=gravados)
+    return {"gravados": gravados, "conferir": conferir, "semTelefone": nada}
 
 
 @router.post("/casos/{cid}/avisos")
@@ -113,6 +289,10 @@ async def registrar_aviso(cid: str, request: Request, user=Depends(P.painel_user
                 ex["local"] = local
         if tel != caso.get("telefone"):
             caso["telefone"] = tel
+        cpf = _digitos(d.get("cpf"))   # escolhido entre homônimos (ou achado pelo nome) na hora do aviso
+        if cpf and _cpf_ok(cpf) and not _cpf_ok(caso.get("cpf")):
+            caso["cpf"] = f"{cpf[:3]}.{cpf[3:6]}.{cpf[6:9]}-{cpf[9:]}"
+            P._hist(caso, user, "cpf", fonte="aviso")
         av = {"id": secrets.token_hex(4), "tipo": tipo, "item": item, "pedido": ped, "u": user.id, "em": P._agora(), "tel": tel}
         caso.setdefault("avisos", []).append(av)
         caso["avisos"] = caso["avisos"][-100:]
@@ -331,11 +511,11 @@ def telefone_aud(aid: str, user=Depends(P.painel_user), db=Depends(get_db)):
         if not a:
             raise HTTPException(404, "Audiência não encontrada")
         if _digitos(a.get("telefone")):
-            return {"telefone": a["telefone"], "fonte": "audiencia"}
+            return {"telefone": a["telefone"], "fonte": "audiencia", "outros": [], "opcoes": [], "cpf": ""}
         c = L.estado["casos"].get(a.get("caso") or "")
-        if c:
-            return dict(zip(("telefone", "fonte"), procurar_telefone(L, c, db)))
-        return dict(zip(("telefone", "fonte"), procurar_telefone(L, {"id": "", "cpf": a.get("cpf")}, db)))
+        alvo = c if c else {"id": "", "cpf": a.get("cpf"), "cliente": a.get("cliente")}
+        r = procurar_telefone(L, alvo, db, user)
+    return com_tramitacao(r, user)
 
 
 @router.post("/audiencias/{aid}/avisos")

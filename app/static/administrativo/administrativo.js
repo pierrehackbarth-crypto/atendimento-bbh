@@ -136,23 +136,25 @@
   function linhaGerid() {
     if (!S.tramitacaoConectado || !S.gerid) return "";
     const g = S.gerid, r = g.ultimoResultado || {};
-    const auto = g.auto === false ? "busca automática desligada" : "busca automática a cada 2 horas";
+    const auto = g.auto === false ? "busca automática desligada" : "busca automática a cada 2 horas (traz o que foi sincronizado pela extensão no GerID)";
     if (g.ultimoErro) return `<div class="sub gerid">GerID: <b>erro na última busca</b> (${esc(g.ultimoErro)}) · ${auto}</div>`;
-    if (!g.ultima) return `<div class="sub gerid">GerID: ainda não buscado · ${auto}</div>`;
+    if (!g.ultima) return `<div class="sub gerid">GerID: ainda não buscado <button class="btn sm" id="geridAjuda">como sincronizar</button> · ${auto}</div>`;
     return `<div class="sub gerid">GerID: última busca ${quando(g.ultima)} · ${r.exigencias || 0} exigência(s) e ${r.movimentos || 0} situação(ões) novas, ${r.casos || 0} caso(s) atualizados
-      ${g.jaVeio ? "" : ` · <b>nada veio do GerID até agora</b> <button class="btn sm" id="geridAjuda">o que fazer</button>`} · ${auto}</div>`;
+      ${g.jaVeio ? "" : ` · <b>nada veio do GerID até agora</b>`} <button class="btn sm" id="geridAjuda">${g.jaVeio ? "como sincronizar" : "o que fazer"}</button> · ${auto}</div>`;
   }
   function ajudaGerid(extra) {
     const g = S.gerid || {}, podeAuto = S.eu.gestor || S.eu.admin;
     modal(`<h2>Exigências do INSS pelo GerID</h2>
       ${extra || ""}
       <p>O THANOS lê do Tramitação Inteligente as <b>exigências do INSS</b> e a <b>situação dos requerimentos</b> que o Tramitação traz do GerID. Nada é gravado lá. Cada exigência entra no caso pelo protocolo, com o prazo de ${S.exigenciaDias} dias da ciência, e vai para ${esc(nomesCfg("exigencias") || "a pessoa das exigências")}. O que não tiver caso aparece em “E-mails do INSS sem caso”.</p>
-      ${g.jaVeio ? "" : `<p><b>Até agora o Tramitação não mandou nada do GerID.</b> Isso indica que a sincronização com o INSS está desligada na conta do escritório no Tramitação. Para ligar:</p>
-      <ol><li>Entre no Tramitação Inteligente com o usuário do escritório.</li>
-      <li>Abra a página de integrações (a mesma em que aparecem os tribunais e o INSS) e procure INSS / GerID / Meu INSS.</li>
-      <li>Conecte com o acesso do advogado ao GerID (gov.br) e salve. Pode levar algumas horas para a primeira sincronização.</li>
-      <li>Volte aqui e clique em “Buscar exigências no GerID”. Quando chegar a primeira exigência, este aviso some.</li></ol>
-      <p class="muted">Os nomes dos menus podem variar no Tramitação; se não achar, o suporte do Tramitação indica onde fica.</p>`}
+      <p>Quem leva os dados do GerID para o Tramitação é a <b>extensão do Tramitação Inteligente no Chrome</b>: ela só envia quando alguém sincroniza. A busca do THANOS (pelo botão ou a cada 2 horas) traz o que já foi sincronizado por lá.</p>
+      ${g.jaVeio ? "" : `<p><b>Até agora o Tramitação não mandou nada do GerID.</b> Para começar:</p>`}
+      <ol><li>No Chrome, instale a extensão “Tramitação Inteligente” (Chrome Web Store) e entre com o usuário do escritório no Tramitação.</li>
+      <li>Abra o GerID (sistema do INSS) e entre com o acesso de advogado.</li>
+      <li>Com o GerID aberto, clique no ícone da extensão e escolha <b>“Sincronizar com o Tramitação”</b>. A extensão envia a situação dos requerimentos e mostra quais entraram em exigência.</li>
+      <li>Volte aqui e clique em “Buscar exigências no GerID”.</li>
+      <li>Repita a sincronização com frequência (por exemplo, todo dia de manhã): exigência que não foi sincronizada não chega ao THANOS.</li></ol>
+      <p class="muted">A sincronização só funciona se a integração com o GerID estiver liberada para o escritório no Tramitação. Se a opção não aparecer na extensão, o suporte do Tramitação libera.</p>
       ${podeAuto ? `<label style="display:block;margin-top:10px"><input type="checkbox" id="geridAuto" ${g.auto === false ? "" : "checked"}> Buscar sozinho a cada 2 horas</label>` : ""}
       <div class="acts"><button class="btn" data-fechar>Fechar</button></div>`, () => {
       const a = $("#geridAuto"); if (a) a.onchange = () => acao(() => api("PUT", "/gerid/config", { auto: a.checked }), a.checked ? "Busca automática ligada" : "Busca automática desligada");

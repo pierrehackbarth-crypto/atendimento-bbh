@@ -1,6 +1,8 @@
 """THANOS – exigências e situação dos requerimentos do INSS (GerID), trazidas pelo Tramitação Inteligente.
 
-O Tramitação sincroniza o GerID (sistema do INSS) e mostra pelo conector MCP:
+Quem leva o GerID (sistema do INSS) ao Tramitação é a extensão do Tramitação no Chrome: com o GerID aberto, a pessoa
+clica em "Sincronizar com o Tramitação" (só para escritórios com a integração liberada). Sem esse clique, nada chega.
+O Tramitação mostra então pelo conector MCP:
   * as EXIGÊNCIAS do INSS em inbound_emails (command=list), com source "gerid" e gerid_exigencia_id;
     o detalhe (com o despacho) vem em inbound_emails command=get gerid_exigencia_id;
   * a SITUAÇÃO dos requerimentos em lawsuits_movements command=feed kind=administrativo (linhas com origem
