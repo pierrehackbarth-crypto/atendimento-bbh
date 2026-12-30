@@ -125,6 +125,31 @@ Contamos com você. Obrigado!` },
   }
   const waLink = (tel, msg) => { const n = numeroWa(tel); return n ? `https://wa.me/${n}?text=${encodeURIComponent(msg)}` : ""; };
 
+  /* ---------------- busca do telefone (caso → agenda → ficha → pelo CPF: fichas, base de clientes, Tramitação) ----------------
+     Sem CPF no caso, o CPF é procurado pelo nome; com homônimos, a pessoa escolhe qual é o cliente. */
+  const FONTE = { caso: "no caso", agenda: "no atendimento da agenda", ficha: "na ficha do cliente", base: "na base de clientes do THANOS",
+    tramitacao: "no Tramitação", audiencia: "na audiência" };
+  const cpfMasc = c => { const d = String(c || "").replace(/\D/g, ""); return d.length === 11 ? `***.${d.slice(3, 6)}.${d.slice(6, 9)}-**` : ""; };
+  function buscarTelefone(o, url, aoEscolher) {
+    const $ = s => document.querySelector(s), box = $("#avTelFonte");
+    box.textContent = "Procurando o telefone na ficha, na base de clientes e no Tramitação…";
+    o.api("GET", url).then(r => {
+      const tel = $("#avTel"); if (!tel) return;
+      const outros = (r.outros || []).map(x => `<button type="button" class="btn sm" data-tel="${esc(x.telefone)}">${esc(x.telefone)}</button> <span class="muted">${esc(FONTE[x.fonte] || "")}</span>`).join(" ");
+      if (r.opcoes && r.opcoes.length) {
+        box.innerHTML = `<b>Há ${r.opcoes.length} clientes com este nome.</b> Escolha qual é:<div style="margin-top:6px">${r.opcoes.map((x, i) => `<label style="display:block;margin:4px 0;cursor:pointer"><input type="radio" name="avOpc" value="${i}">
+          ${esc(x.nome || "")} · CPF ${esc(cpfMasc(x.cpf))}${x.cidade ? " · " + esc(x.cidade) : ""}${x.nasc ? " · nasc. " + esc(dataBR(x.nasc)) : ""} · ${x.telefone ? `<b>${esc(x.telefone)}</b> <span class="muted">${esc(FONTE[x.fonte] || "")}</span>` : `<span class="muted">sem telefone</span>`}</label>`).join("")}</div>`;
+        box.querySelectorAll("[name=avOpc]").forEach(rb => rb.onchange = () => { const x = r.opcoes[+rb.value]; tel.value = x.telefone || ""; aoEscolher(x.cpf); tel.dispatchEvent(new Event("input")); });
+        return;
+      }
+      if (r.telefone && !tel.value) { tel.value = r.telefone; tel.dispatchEvent(new Event("input")); }
+      if (r.cpf) aoEscolher(r.cpf);
+      box.innerHTML = r.telefone ? `Achado ${esc(FONTE[r.fonte] || "")}${r.cpf ? ` (cliente achado pelo nome, CPF ${esc(cpfMasc(r.cpf))})` : ""}: confira.${outros ? `<br>Outros números: ${outros}` : ""}`
+        : "Telefone não encontrado na ficha, na base de clientes nem no Tramitação: digite e ele fica guardado.";
+      box.querySelectorAll("[data-tel]").forEach(b => b.onclick = () => { tel.value = b.dataset.tel; tel.dispatchEvent(new Event("input")); });
+    }).catch(() => { box.textContent = ""; });
+  }
+
   /* ---------------- montar o texto ---------------- */
   function montar(modelo, v) {
     const val = k => String(v[k] ?? "").trim();
@@ -223,13 +248,8 @@ Contamos com você. Obrigado!` },
       $("#avMsg").oninput = () => { editado = true; atualizaWa(); };
       $("#avRefazer").onclick = () => refazer(true);
       $("#avTel").oninput = atualizaWa;
-      if (!String(c.telefone || "").replace(/\D/g, "")) {
-        $("#avTelFonte").textContent = "Procurando o telefone na agenda e na ficha…";
-        o.api("GET", `/casos/${c.id}/telefone`).then(r => {
-          if (r.telefone && !$("#avTel").value) { $("#avTel").value = r.telefone; atualizaWa(); }
-          $("#avTelFonte").textContent = r.telefone ? `Achado ${({ agenda: "no atendimento da agenda", ficha: "na ficha do cliente" })[r.fonte] || ""}: confira.` : "Telefone não encontrado: digite e ele fica guardado no caso.";
-        }).catch(() => { $("#avTelFonte").textContent = ""; });
-      }
+      let cpfEscolhido = "";
+      if (!String(c.telefone || "").replace(/\D/g, "")) buscarTelefone(o, `/casos/${c.id}/telefone`, cpf => { cpfEscolhido = cpf || ""; });
       $("#avWa").onclick = e => {
         if (!$("#avWa").href) { e.preventDefault(); o.toast("Informe o telefone do cliente", true); return; }
         $("#avOk").textContent = "Já enviei: marcar como avisado";
@@ -242,7 +262,7 @@ Contamos com você. Obrigado!` },
       $("#avOk").onclick = async () => {
         const g = s => ($(s) || {}).value || "";
         try {
-          await o.api("POST", `/casos/${c.id}/avisos`, { tipo, item: ex ? ex.id : "", pedido: ped ? ped.id : "", telefone: $("#avTel").value, hora: g("#avHora"), local: g("#avLocal") });
+          await o.api("POST", `/casos/${c.id}/avisos`, { tipo, item: ex ? ex.id : "", pedido: ped ? ped.id : "", telefone: $("#avTel").value, hora: g("#avHora"), local: g("#avLocal"), cpf: cpfEscolhido });
           o.fechar(); o.toast("Marcado: cliente avisado"); if (o.depois) await o.depois();
         } catch (e) { o.toast(e.message, true); }
       };
@@ -294,13 +314,7 @@ Contamos com você. Obrigado!` },
       $("#avMsg").oninput = () => { editado = true; atualizaWa(); };
       $("#avTel").oninput = atualizaWa;
       if (o.editar) $("#avEditar").onclick = () => o.editar(a);
-      if (!String(a.telefone || "").replace(/\D/g, "")) {
-        $("#avTelFonte").textContent = "Procurando o telefone…";
-        o.api("GET", `/audiencias/${a.id}/telefone`).then(r => {
-          if (r.telefone && !$("#avTel").value) { $("#avTel").value = r.telefone; atualizaWa(); }
-          $("#avTelFonte").textContent = r.telefone ? `Achado ${({ agenda: "no atendimento da agenda", ficha: "na ficha do cliente", caso: "no caso do Meu Painel" })[r.fonte] || ""}: confira.` : "Telefone não encontrado: digite e ele fica guardado.";
-        }).catch(() => { $("#avTelFonte").textContent = ""; });
-      }
+      if (!String(a.telefone || "").replace(/\D/g, "")) buscarTelefone(o, `/audiencias/${a.id}/telefone`, () => {});
       $("#avWa").onclick = e => { if (!$("#avWa").href) { e.preventDefault(); o.toast("Informe o telefone do cliente", true); return; } $("#avOk").textContent = "Já enviei: marcar como avisado"; };
       $("#avCopiar").onclick = async () => { const t = $("#avMsg");
         try { await navigator.clipboard.writeText(t.value); o.toast("Texto copiado"); } catch (_) { t.select(); try { document.execCommand("copy"); o.toast("Texto copiado"); } catch (__) { o.toast("Selecione o texto e copie (Ctrl+C)", true); } } };

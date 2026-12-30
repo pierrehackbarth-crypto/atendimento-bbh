@@ -643,7 +643,7 @@
         <b>${esc(c.cliente)}</b><span class="muted"> · ${esc([c.servico, c.cidade].filter(Boolean).join(" · "))}</span>
         <div class="muted" style="margin-top:2px">${x.dia ? `<b>${esc(dataLonga(x.dia))}${x.hora ? " às " + esc(x.hora) : ""}</b> (${n === 0 ? "hoje" : n === 1 ? "amanhã" : "em " + n + " dias"}) · ` : ""}${esc(String(x.detalhe || "").replace(/\s*\n\s*/g, " · ").slice(0, 160))}</div></div>
       <div class="row">${a ? `<span class="tag ok">avisado ✓ ${esc(primeiro(a.u))} ${quando(a.em)}</span>` : x.antigo ? `<span class="tag">último aviso ${dataBR(x.antigo.em)}</span>` : ""}
-        ${c.telefone ? "" : `<span class="tag">sem telefone no caso</span>`}
+        ${c.telefone ? "" : (c.telefoneBusca || {}).escolher ? `<span class="tag aviso">homônimos: escolher o cliente</span>` : (c.telefoneBusca || {}).em && !(c.telefoneBusca || {}).achou ? `<span class="tag">telefone não encontrado</span>` : `<span class="tag">telefone a buscar</span>`}
         <button class="btn sm ${a ? "" : "primary"}" data-avisar="${esc(c.id)}" data-tipo="${x.tipo}" data-item="${esc(x.item || "")}" data-pedido="${esc(x.pedido || "")}">${a ? "Avisar de novo" : "Preparar aviso"}</button></div></div>`;
   }
   function telaAvisos() {
@@ -652,6 +652,7 @@
     const ver = todos.filter(x => AVF === "pend" ? !x.aviso : !!x.aviso).sort(ordem);
     const sec = (t, f, dica) => { const xs = ver.filter(f); return xs.length ? `<div class="grupo"><h2>${t} <span class="qt">${xs.length}</span></h2>${dica ? `<p class="muted" style="margin-top:-4px">${dica}</p>` : ""}<div class="lst1">${xs.slice(0, 300).map(linhaAviso).join("")}</div></div>` : ""; };
     const auds = audsTodas(), det = S.audDetectadas || [];
+    const semTel = [...new Set(todos.filter(x => !x.aviso && !x.caso.telefone && !(x.caso.telefoneBusca || {}).em).map(x => x.caso.id))].length;
     const nF = todos.filter(x => x.aviso).length + auds.filter(x => x.aviso).length, nP = todos.length + auds.length - nF + det.length;
     const MOM = { intimacao: "Avisar que foi marcada", semana: "Lembrete de 1 semana", vespera: "Lembrete da véspera" };
     const audVer = auds.filter(x => AVF === "pend" ? !x.aviso : !!x.aviso);
@@ -669,7 +670,8 @@
       <div class="lst1">${audVer.map(linhaAud).join("")}</div></div>` : "";
     return `<div class="recado">Texto pronto para o WhatsApp: clique em <b>Preparar aviso</b>, confira a mensagem, abra o WhatsApp e envie. Depois marque como avisado. O THANOS não manda nada sozinho.</div>
       <div class="filtro"><div class="seg"><button data-avf="pend" class="${AVF === "pend" ? "on" : ""}">A avisar (${nP})</button><button data-avf="feito" class="${AVF === "feito" ? "on" : ""}">Já avisados (${nF})</button></div>
-        <button class="btn sm" id="avAvulso">＋ Aviso para outro cliente</button><button class="btn sm" id="avNovaAud">＋ Audiência</button></div>
+        <button class="btn sm" id="avAvulso">＋ Aviso para outro cliente</button><button class="btn sm" id="avNovaAud">＋ Audiência</button>
+        ${semTel ? `<button class="btn sm" id="avBuscarTel" title="Procura pelo CPF na ficha, na base de clientes do THANOS e no Tramitação">Buscar telefones (${semTel})</button>` : ""}</div>
       ${secAud + sec("Perícias e avaliações sociais marcadas", x => x.tipo === "pericia" || x.tipo === "avaliacao", "Do Processo Administrativo: itens de perícia médica e avaliação social com data a partir de hoje.")
       + sec("Exigências do INSS", x => x.tipo === "exigencia", "Exigências em aberto, dentro do prazo, registradas no THANOS (as importadas da planilha antiga não entram).")
       + sec("Documentos faltando", x => x.tipo === "documentos", "Pedidos de documento pendentes e casos com documentos faltantes no Administrativo.")
@@ -826,6 +828,18 @@
     document.querySelectorAll("[data-avf]").forEach(b => b.onclick = () => { AVF = b.dataset.avf; desenhar(); });
     const avv = $("#avAvulso"); if (avv) avv.onclick = formAvisoAvulso;
     const ana = $("#avNovaAud"); if (ana) ana.onclick = () => formAud({});
+    const abt = $("#avBuscarTel"); if (abt) abt.onclick = async () => {
+      const ids = [...new Set(avisosTodos().filter(x => !x.aviso && !x.caso.telefone && !(x.caso.telefoneBusca || {}).em).map(x => x.caso.id))];
+      let g = 0, cf = 0, nd = 0; abt.disabled = true;
+      try {
+        for (let i = 0; i < ids.length; i += 20) {
+          abt.textContent = `Buscando… ${Math.min(i + 20, ids.length)} de ${ids.length}`;
+          const r = await api("POST", "/avisos/buscar-telefones", { casos: ids.slice(i, i + 20) }); g += r.gravados; cf += r.conferir; nd += r.semTelefone;
+        }
+        toast(`${pl(g, "telefone achado e guardado", "telefones achados e guardados")}${cf ? ` · ${cf} para conferir no aviso (achados pelo nome ou homônimos)` : ""}${nd ? ` · ${nd} sem telefone em nenhum lugar` : ""}`);
+      } catch (e) { toast(e.message, true); }
+      await carregar();
+    };
     document.querySelectorAll("[data-avaud]").forEach(b => b.onclick = e => { e.stopPropagation(); formAvisoAud(b.dataset.avaud, b.dataset.m); });
     document.querySelectorAll(".mini[data-aud]").forEach(el => el.onclick = () => formAvisoAud(el.dataset.aud));
     document.querySelectorAll("[data-audconf]").forEach(b => b.onclick = e => { e.stopPropagation(); formAud({ ...(S.audDetectadas || []).find(d => d.prazoItem === b.dataset.audconf) }); });
